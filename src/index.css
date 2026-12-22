@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --font-shout: "Dela Gothic One", Impact, sans-serif;
+  --font-ui: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --color-ink: #0d0a14;
+  --color-paper: #fff8ea;
+  --color-teal: #14c7b4;
+  --color-hot: #ff5f7e;
+  --color-sun: #ffd426;
+  --color-blood: #ff2a3c;
+}
+
+html, body, #root { height: 100%; margin: 0; background: #0d0a14; overscroll-behavior: none; }
+body { font-family: var(--font-ui); color: var(--color-paper); -webkit-tap-highlight-color: transparent; }
+
+/* Lettering with a drawn contour: stroke layer sits behind the fill so diacritics never get eaten */
+.ink { position: relative; display: inline-block; isolation: isolate; white-space: nowrap; }
+.ink::before { content: attr(data-t); position: absolute; inset: 0; z-index: -1; -webkit-text-stroke: var(--sw, 0.2em) var(--sc, #0d0a14); }
+
+.slant { transform: skewX(-10deg); }
+.unslant { transform: skewX(10deg); }
+
+@keyframes slam { 0% { transform: scale(2.6) rotate(-7deg); opacity: 0; } 55% { transform: scale(0.94) rotate(1deg); opacity: 1; } 75% { transform: scale(1.05); } 100% { transform: none; } }
+@keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes slash-in { 0% { clip-path: polygon(0 0, 0 0, -12% 100%, -12% 100%); } 100% { clip-path: polygon(0 0, 112% 0, 100% 100%, -12% 100%); } }
+@keyframes slide-l { 0% { transform: translateX(-60%); opacity: 0; } 70% { transform: translateX(3%); opacity: 1; } 100% { transform: none; } }
+@keyframes rise { 0% { transform: translateY(36px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.14); } 30% { transform: scale(1); } }
+@keyframes ready { 0%, 49% { filter: brightness(1); } 50%, 100% { filter: brightness(1.45); } }
+@keyframes stamp { 0% { transform: scale(3) rotate(-24deg); opacity: 0; } 60% { transform: scale(0.9) rotate(-9deg); opacity: 1; } 100% { transform: scale(1) rotate(-9deg); } }
+@keyframes tremble { 0%, 100% { translate: 0 0; } 25% { translate: 2px -1px; } 50% { translate: -2px 1px; } 75% { translate: 1px 2px; } }
+
+.a-slam { animation: slam 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.a-pop { animation: pop 0.24s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.a-slash { animation: slash-in 0.22s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.a-left { animation: slide-l 0.3s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.a-rise { animation: rise 0.32s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.a-beat { animation: beat 1s linear infinite; }
+.a-ready { animation: ready 0.3s steps(1) infinite; }
+.a-stamp { animation: stamp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.a-tremble { animation: tremble 0.12s steps(2) infinite; }
+
+.halftone { background-image: radial-gradient(currentColor 26%, transparent 28%); background-size: 9px 9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .a-ready, .a-tremble, .a-beat { animation: none; }
+}
