@@ -1,359 +1,499 @@
+/**
+ * Cel-shading core.
+ *
+ * Everything is authored in display space (ColorManagement off) so a swatch picked
+ * for "shade" is exactly the swatch you see – the same reason GGXrd paints a separate
+ * tint texture instead of letting a light model choose the shadow colour.
+ *
+ * Every material writes two targets:
+ *   0: rgb colour + linear depth in alpha
+ *   1: rgb world normal + id in alpha (0 = no ink, .5 = character, 1 = environment)
+ */
 import * as THREE from 'three';
 
-// The whole pipeline is display-referred: a hex written here is the hex on screen (cel paint, not PBR).
 THREE.ColorManagement.enabled = false;
 
-/** Render layers. */
-export const LAYER = { MAIN: 0, SHADOW: 1, CAST: 2, FX: 3 } as const;
+export const INK = '#0D0A14';
+export const LAYER = { VIEW: 0, STATIC: 1, DYNAMIC: 2, NOREFLECT: 3 } as const;
 
-/** Sun-lit openings: axis plane (0 = x plane, 1 = z plane), plane coordinate, then rect (u0,y0,u1,y1). */
-export const WINDOWS = [
-  { axis: 0, at: -7, rect: [-3.05, 0.12, 1.05, 2.42], cols: 4, rows: 1 },
-  { axis: 1, at: -4.5, rect: [-6.1, 1.2, -3.5, 2.4], cols: 3, rows: 2 },
-  { axis: 1, at: -4.5, rect: [4.0, 1.28, 5.8, 2.3], cols: 3, rows: 1 },
-] as const;
-
-/** Uniforms shared (by reference) by every toon material. */
-export const shared = {
+/** Uniforms shared by every material; written once per frame. */
+export const U = {
   uTime: { value: 0 },
+  uBoil: { value: 0 },
   uRes: { value: new THREE.Vector2(1280, 720) },
-  uShadowMap: { value: null as THREE.Texture | null },
-  uShadowMat: { value: new THREE.Matrix4() },
-  uShadowOn: { value: 0 },
-  uEnvKey: { value: new THREE.Vector3(-0.78, 0.56, 0.35).normalize() },
-  uSun: { value: new THREE.Vector3(-0.79, 0.53, -0.31).normalize() },
-  uSunAmt: { value: 1 },
-  uWinP: { value: WINDOWS.map((w) => new THREE.Vector4(w.axis, w.at, w.cols, w.rows)) },
-  uWinR: { value: WINDOWS.map((w) => new THREE.Vector4(...w.rect)) },
-  /** rgb tint + amount: lets an Ultimate drown the room in darkness while characters stay lit. */
-  uMood: { value: new THREE.Vector4(1, 1, 1, 0) },
-  uOutlineK: { value: 1 },
+  uSun: { value: new THREE.Vector3(0.42, -0.34, 0.84).normalize() },
+  uKey: { value: new THREE.Vector3(-0.66, 0.5, 0.56).normalize() },
+  uShS: { value: null as THREE.Texture | null },
+  uShD: { value: null as THREE.Texture | null },
+  uShSM: { value: new THREE.Matrix4() },
+  uShDM: { value: new THREE.Matrix4() },
+  uClean: { value: 0 },
+  uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
+  uLineScale: { value: 1 },
+  uGloss: { value: 0 },
+  uRefl: { value: null as THREE.Texture | null },
+  uReflM: { value: new THREE.Matrix4() },
+  uWash: { value: new THREE.Vector4(0, 0, 0, -1) },
 };
 
-const VERT_COMMON = /* glsl */ `
+export const GLSL_LIB = /* glsl */ `
+float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float vno(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ return vno(p)*.55+vno(p*2.13+7.1)*.3+vno(p*4.37+3.7)*.15; }
+/* ink hatching from an SDF line field; w is stroke width 0..1 (Hi-Fi RUSH comic shader idea) */
+float hatch(vec2 p,float a,float w){ vec2 d=vec2(cos(a),sin(a)); float x=dot(p,d)+(vno(p*.13)-.5)*1.1;
+  float f=abs(fract(x)-.5)*2.; float e=fwidth(x)*1.6+.02; return smoothstep(w+e,w-e,f)*smoothstep(0.,.06,w); }
+`;
+
+const SHADOW = /* glsl */ `
+uniform highp sampler2DShadow uShS; uniform highp sampler2DShadow uShD; uniform mat4 uShSM; uniform mat4 uShDM;
+float shTap(highp sampler2DShadow t, vec4 c, float bias){
+  vec3 p=c.xyz*.5+.5; if(p.x<.002||p.x>.998||p.y<.002||p.y>.998||p.z>1.) return 1.;
+  vec2 x=.75/vec2(textureSize(t,0)); float z=p.z-bias;
+  return .25*(texture(t,vec3(p.xy+x*vec2(-1.,-.4),z))+texture(t,vec3(p.xy+x*vec2(.4,-1.),z))+texture(t,vec3(p.xy+x*vec2(1.,.4),z))+texture(t,vec3(p.xy+x*vec2(-.4,1.),z)));
+}
+`;
+
+const VERT = /* glsl */ `
 #include <common>
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
-attribute vec3 _hulln;
-attribute vec4 _mask;
-#ifdef T_VCOL
-attribute vec3 _col;
+varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying vec3 vM; varying float vZ;
+#ifdef HAS_MASK
+attribute vec3 _mask;
 #endif
-vec4 toWorld(out vec3 wn, vec3 nIn){
-  vec3 transformed = position;
-  vec3 objectNormal = nIn;
-  #ifdef USE_SKINNING
-    #include <skinbase_vertex>
-    #include <skinnormal_vertex>
-    #include <skinning_vertex>
+#ifdef CHAR
+varying vec2 vPv; uniform vec3 uPivot;
+#endif
+uniform float uZBias;
+#ifdef GLOVE
+uniform vec3 uPull;
+#endif
+void main(){
+  vUv=uv; vM=vec3(.5,1.,0.);
+  #ifdef HAS_MASK
+  vM=_mask;
   #endif
-  vec4 wp = vec4(transformed, 1.0);
+  vCol=vec3(1.);
+  #ifdef USE_COLOR
+  vCol*=color;
+  #endif
+  #ifdef USE_INSTANCING_COLOR
+  vCol*=instanceColor;
+  #endif
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  #include <skinning_vertex>
+  #ifdef GLOVE
+  transformed+=uPull*smoothstep(.9,.35,vM.z);
+  #endif
+  mat4 mm=modelMatrix;
   #ifdef USE_INSTANCING
-    wp = instanceMatrix * wp;
-    mat3 im = mat3(instanceMatrix);
-    objectNormal = im * (objectNormal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
+  mm=modelMatrix*instanceMatrix;
   #endif
-  wn = normalize(mat3(modelMatrix) * objectNormal);
-  return modelMatrix * wp;
-}`;
-
-export const SHADOW_GLSL = /* glsl */ `
-uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform float uShadowOn;
-float castShadow(vec3 P, vec3 N){
-  if (uShadowOn < .5) return 1.;
-  vec4 q = uShadowMat * vec4(P + N * .035, 1.);
-  vec3 s = q.xyz / q.w * .5 + .5;
-  if (any(lessThan(s.xy, vec2(.002))) || any(greaterThan(s.xy, vec2(.998)))) return 1.;
-  float z = s.z - .0012, a = 0.;
-  vec2 tx = vec2(1. / 2048.), f = fract(s.xy * 2048. - .5), b = (floor(s.xy * 2048. - .5) + .5) * tx;
-  vec4 d = vec4(texture2D(uShadowMap, b).r, texture2D(uShadowMap, b + vec2(tx.x, 0.)).r,
-                texture2D(uShadowMap, b + vec2(0., tx.y)).r, texture2D(uShadowMap, b + tx).r);
-  vec4 v = step(vec4(z), d);
-  a = mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
-  return smoothstep(.32, .68, a);
-}`;
-
-export const SUN_GLSL = /* glsl */ `
-uniform vec4 uWinP[3]; uniform vec4 uWinR[3]; uniform vec3 uSun; uniform float uSunAmt; uniform float uTime;
-/* Analytic window light: traces the point back to each window pane, so the light shapes stay razor sharp. */
-float sunPatch(vec3 P){
-  float s = 0.;
-  for (int i = 0; i < 3; i++) {
-    vec4 p = uWinP[i], r = uWinR[i];
-    float ax = p.x;
-    float den = ax < .5 ? uSun.x : uSun.z;
-    float t = (p.y - (ax < .5 ? P.x : P.z)) / den;
-    vec3 h = P + uSun * t;
-    vec2 q = vec2(ax < .5 ? h.z : h.x, h.y);
-    q.x += .035 * sin(q.y * 7. + uTime * .9) * smoothstep(.55, 0., min(q.x - r.x, r.z - q.x));
-    vec2 aa = fwidth(q) * .9 + .012 + .018 * min(t, 4.);
-    vec2 e = smoothstep(r.xy - aa, r.xy + aa, q) * (1. - smoothstep(r.zw - aa, r.zw + aa, q));
-    vec2 cell = (q - r.xy) / (r.zw - r.xy) * p.zw;
-    vec2 fr = abs(fract(cell) - .5) * (r.zw - r.xy) / p.zw;
-    vec2 half_ = (r.zw - r.xy) / p.zw * .5 - .028;
-    vec2 bar = 1. - smoothstep(half_ - aa, half_ + aa, fr);
-    s = max(s, step(.0, t) * e.x * e.y * bar.x * bar.y);
-  }
-  return s * uSunAmt;
+  vec4 wp=mm*vec4(transformed,1.);
+  vW=wp.xyz; vN=normalize(mat3(mm)*objectNormal);
+  vec4 vp=viewMatrix*wp; vZ=-vp.z;
+  gl_Position=projectionMatrix*vp;
+  #ifdef CHAR
+  vec4 pc=projectionMatrix*viewMatrix*vec4(uPivot,1.); vPv=pc.xy/pc.w*.5+.5;
+  #endif
+  /* bias in metres along the view ray: lets brows and lash lines read through the fringe, anime style */
+  if(uZBias!=0.){ vec4 zb=projectionMatrix*vec4(vp.xyz*(1.-uZBias/max(length(vp.xyz),.05)),1.); gl_Position.z=zb.z/zb.w*gl_Position.w; }
 }`;
 
 const FRAG = /* glsl */ `
-#include <common>
-varying vec3 vN; varying vec3 vW; varying vec4 vM; varying vec2 vUv2; varying vec3 vC;
-uniform vec3 uBase, uShade, uDeep, uSpecCol, uRimCol, uKey, uRimDir, uEnvKey;
-uniform float uSpec, uRim, uId, uSil, uFlash, uEmit, uAlpha; uniform vec3 uSilCol; uniform vec4 uMood;
-#ifdef T_MAP
-uniform sampler2D map; uniform vec2 uUvScale;
+layout(location=0) out vec4 oC;
+layout(location=1) out vec4 oI;
+varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec3 vCol; varying vec3 vM; varying float vZ;
+uniform vec3 uColor; uniform vec3 uShade; uniform float uHatch; uniform float uRim; uniform float uSpec; uniform float uEmis;
+uniform float uSunAmt; uniform float uSil; uniform vec4 uFlash; uniform vec3 uRimCol; uniform float uOpacity;
+uniform vec3 uSun; uniform vec3 uKey; uniform float uTime; uniform float uBoil; uniform vec2 uRes; uniform float uClean; uniform vec4 uTint;
+uniform vec2 uUvS;
+#ifdef CHAR
+varying vec2 vPv;
 #endif
-${SHADOW_GLSL}
-${SUN_GLSL}
+#ifdef HAS_MAP
+uniform sampler2D uMap;
+#endif
+#ifdef FLOOR
+uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uGloss; uniform vec4 uWash;
+#endif
+${GLSL_LIB}
+${SHADOW}
 void main(){
-  vec3 N = normalize(vN);
-  if (!gl_FrontFacing) N = -N;
-  vec3 V = normalize(cameraPosition - vW);
-  vec3 base = uBase * vC;
-  #ifdef T_MAP
-    vec4 tx = texture2D(map, vUv2 * uUvScale);
-    base *= tx.rgb;
-  #endif
-  #ifdef T_ENV
-    vec3 K = uEnvKey;
-  #else
-    vec3 K = uKey;
-  #endif
-  // two shadow layers, both hard edged: threshold = painted vertex mask (GGXrd-style)
-  float l = dot(N, K) * .5 + .5 + (vM.r - .5) * 1.25;
-  if (!gl_FrontFacing) l = 0.;
-  float aa = fwidth(l) * .8 + .0025;
-  float lit = smoothstep(.5 - aa, .5 + aa, l);
-  float deep = 1. - smoothstep(.235 - aa, .235 + aa, l);
-  #ifdef T_ENV
-    lit = min(lit, castShadow(vW, N));
-  #endif
-  vec3 c = mix(base * uShade, base, lit);
-  c = mix(c, base * uDeep, deep);
-  float sun = sunPatch(vW) * step(.12, dot(N, uSun)) ;
-  #ifdef T_ENV
-    c = mix(c, base * vec3(1.19, 1.12, .96) + vec3(.055, .031, .009), sun * (.55 + .45 * lit));
-    float fall = distance(vW, vec3(-6.4, 1.4, -1.6));
-    c *= mix(1.07, .86, smoothstep(1.5, 13.5, fall));
-  #else
-    c = mix(c, min(base * vec3(1.12, 1.05, .92) + .02, vec3(1.)), sun * .8);
-  #endif
-  if (uSpec > .5 && uSpec < 1.5) {           // rubber / plastic: one crisp paint highlight
-    float s = dot(N, normalize(K + V));
-    c = mix(c, uSpecCol, smoothstep(.955, .955 + fwidth(s) + .002, s) * lit);
-  } else if (uSpec > 1.5) {                  // hair: painted angel ring following the head height
-    float r = vM.b * 2.;
-    float w = fwidth(r) + .002;
-    float band = smoothstep(.80 - w, .80 + w, r) * (1. - smoothstep(.872 - w, .872 + w, r));
-    band *= smoothstep(-.15, .25, dot(N, normalize(V + vec3(0., .25, 0.))));
-    c = mix(c, uSpecCol, band * mix(.35, 1., lit));
-  }
-  if (uRim > 0.) {
-    float f = 1. - max(dot(N, V), 0.);
-    float r = smoothstep(.60, .60 + fwidth(f) * 1.5 + .01, f) * step(.12, dot(N, uRimDir));
-    c = mix(c, min(base * .55 + uRimCol * .62, vec3(1.)), r * uRim * (1. - deep * .5));
-  }
-  c = mix(c, base, uEmit);
-  #ifdef T_ENV
-    c = mix(c, c * uMood.rgb, uMood.a);
-  #endif
-  c = mix(c, vec3(1.), uFlash);
-  if (uSil > 0.) {
-    float f = 1. - max(dot(N, V), 0.);
-    float r = smoothstep(.70, .74, f) * step(-.1, dot(N, uRimDir));
-    vec3 sc = mix(uSilCol, uRimCol, r);
-    #ifdef T_MAP
-      sc = mix(sc, tx.rgb * 1.2, step(tx.a, .5));   // alpha-keyed eye glow survives the silhouette
+  vec3 N=normalize(gl_FrontFacing?vN:-vN);
+  vec3 V=normalize(cameraPosition-vW);
+  vec3 base=uColor*vCol; float ta=1.;
+  #ifdef HAS_MAP
+    vec4 t=texture(uMap,vUv*uUvS);
+    #ifdef ALPHA_ONLY
+      ta=t.a;
+    #else
+      base*=t.rgb; ta=t.a;
     #endif
-    c = mix(c, sc, uSil);
-  }
-  gl_FragColor = vec4(c, uId * uAlpha);
+  #endif
+  #ifdef CUTOUT
+    float aw=max(fwidth(ta),.001); ta=clamp((ta-.42)/aw+.5,0.,1.); if(ta<.02) discard;
+  #endif
+  vec3 col;
+  #ifdef UNLIT
+    col=base*uEmis; oI=vec4(N*.5+.5,0.);
+  #elif defined(CHAR)
+    /* ---- character: artist-owned key light, 2 tones, AO threshold, hatched terminator ---- */
+    float ndl=dot(N,uKey)*.5+.5;
+    float th=.5+(.5-vM.r);
+    float d=ndl-th; float aa=fwidth(ndl)+.0035;
+    float lit=smoothstep(-aa,aa,d);
+    vec2 sp=(gl_FragCoord.xy-vPv*uRes)/uRes.y*1080.;
+    float band=clamp(d/.13,0.,1.);
+    float h=hatch(sp/7.5,2.25,(1.-band)*.62)*step(0.,d)*uHatch;
+    lit*=1.-h;
+    #ifdef FLATLIT
+      lit=1.;
+    #endif
+    vec3 litT=mix(vec3(.90,.83,.92),vec3(1.07,1.0,.92),uSunAmt);
+    vec3 shT=mix(vec3(.80,.74,.92),vec3(.95,.90,.98),uSunAmt);
+    #ifdef HAIR
+      float sg=clamp((ta-.35)/.65,0.,1.);
+      base+=vec3(.42,.34,.52)*smoothstep(.45,.55,sg*(1.1-abs(dot(N,V)-.75)*1.4))*lit;
+    #endif
+    col=mix(base*uShade*shT,base*litT,lit);
+    float fr=1.-max(dot(N,V),0.);
+    float back=smoothstep(.05,.35,dot(N,normalize(vec3(-uSun.x*1.4,.35,-uSun.z))));
+    float rim=smoothstep(.60,.64,fr+back*.10)*back*uRim*step(.12,vM.r);
+    col=mix(col,uRimCol*mix(.80,1.25,uSunAmt),rim*mix(.45,.95,uSunAmt));
+    vec3 hv=normalize(uKey+V); col+=uSpec*smoothstep(.93,.94,dot(N,hv))*lit*vec3(1.,.98,.9);
+    col=mix(col,vec3(.055,.03,.075)+uRimCol*rim*1.35,uSil);
+    col+=base*uEmis;
+    oI=vec4(N*.5+.5,.5);
+  #else
+    /* ---- environment: sun patches from the shadow map, flat tone per facing, painted wash ---- */
+    vec2 P=abs(N.y)>.6?vW.xz:(abs(N.x)>.6?vW.zy:vW.xy);
+    base*=mix(1.,.965+.055*smoothstep(.42,.60,fbm(P*1.35+2.)),1.-.6*uClean);
+    #ifdef FLOOR
+      float gr=smoothstep(.47,.60,fbm(vW.xz*.75+3.));
+      float wash=uWash.w<0.?0.:smoothstep(uWash.w,uWash.w-1.2,distance(vW.xz,uWash.xy));
+      float dirt=(1.-uClean)*(1.-wash)*(1.-uGloss);
+      base*=mix(vec3(1.),vec3(.80,.76,.74),gr*.62*dirt);
+    #endif
+    vec3 wob=vec3(vno(vW.xz*7.+vW.y*5.)-.5,0.,vno(vW.zx*7.+vW.y*5.+4.)-.5)*.035;
+    vec3 q=vW+wob+N*.022;
+    float sS=shTap(uShS,uShSM*vec4(q,1.),.0009);
+    float sD=smoothstep(.3,.7,shTap(uShD,uShDM*vec4(q,1.),.0014));
+    float fac=smoothstep(.03,.09,dot(N,-uSun));
+    float sun=smoothstep(.32,.68,sS)*fac;
+    float lit=sun*sD;
+    vec3 amb=mix(vec3(.80,.66,.74),vec3(.88,.74,.78),smoothstep(.4,.8,N.y));
+    amb=mix(amb,vec3(.44,.34,.52),smoothstep(-.4,-.8,N.y));
+    amb*=1.-.13*smoothstep(.55,.9,N.x);
+    amb*=mix(.80,1.,smoothstep(-.05,.6,vW.y+(1.-abs(N.y))*.0+abs(N.y)*2.));
+    float gl=exp(-dot(vW.xz-vec2(-3.6,-3.2),vW.xz-vec2(-3.6,-3.2))/17.)+.75*exp(-dot(vW.xz-vec2(6.,-2.6),vW.xz-vec2(6.,-2.6))/9.);
+    amb*=mix(vec3(1.),vec3(1.30,1.13,.94),min(gl,1.));
+    amb*=1.+.10*uClean;
+    float hs=hatch(P*30.,.72+step(.6,abs(N.y))*.35,.34);
+    float ph=smoothstep(.50,.62,fbm(P*.8+11.3));
+    amb*=1.-.085*hs*ph*uHatch;
+    amb*=mix(vec3(.70,.66,.80)*(1.-.10*hs),vec3(1.),mix(sD,1.,.0));
+    vec3 sunT=mix(vec3(1.24,1.05,.78),vec3(1.32,1.10,.79),smoothstep(.5,.9,N.y));
+    col=base*mix(amb,sunT,lit);
+    /* warm bleed on the edge of light patches, the painter's transition colour */
+    float pen=(1.-abs(sS*2.-1.))*fac*sD; col=mix(col,base*vec3(1.22,.66,.46),pen*.6);
+    vec3 rv=reflect(-V,N); float sp=smoothstep(.955,.965,dot(rv,normalize(vec3(-.42,.52,-.74))));
+    col+=uSpec*sp*mix(vec3(.42,.36,.40),vec3(1.05,.95,.75),lit);
+    col+=base*uEmis;
+    #ifdef FLOOR
+      if(uGloss>.001||wash>.001){
+        float g=max(uGloss,wash);
+        vec4 rp=uReflM*vec4(vW,1.); vec2 ru=rp.xy/rp.w; ru+=(vec2(vno(vW.xz*vec2(7.,2.)),vno(vW.zx*4.))-.5)*.006;
+        vec3 R=texture(uRefl,ru).rgb; float fz=pow(1.-max(V.y,0.),2.2);
+        col=mix(col*mix(1.,1.06,g),R*vec3(1.02,.99,.96),g*(.30+.55*fz));
+        float st=smoothstep(.93,.97,sin((vW.x*.9-vW.z*.55)*2.1+vno(vW.xz*.6)*2.)); col+=vec3(.20,.16,.10)*st*g*.8;
+      }
+      if(uWash.w>0.){ float e=smoothstep(.16,.0,abs(distance(vW.xz,uWash.xy)+(vno(vW.xz*5.+uTime*2.)-.5)*.35-uWash.w)); col=mix(col,vec3(.93,.99,1.),e*step(uWash.w,24.)); }
+    #endif
+    oI=vec4(N*.5+.5,1.);
+  #endif
+  col=mix(col,col*uTint.rgb,uTint.a);
+  col=mix(col,uFlash.rgb,uFlash.a);
+  float al=uOpacity;
+  #ifdef CUTOUT
+    al*=ta;
+  #endif
+  oC=vec4(col,vZ);
+  #ifdef BLENDED
+    oC=vec4(col,al); oI=vec4(oI.rgb,0.);
+  #endif
 }`;
+
+const OUTLINE_VERT = /* glsl */ `
+#include <common>
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+attribute vec3 _onrm;
+#ifdef HAS_MASK
+attribute vec3 _mask;
+#endif
+uniform float uWidth; uniform vec2 uRes; uniform float uLineScale; varying float vZ;
+float hv(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){
+  float m=1.;
+  #ifdef HAS_MASK
+  m=_mask.y;
+  #endif
+  vec3 objectNormal=_onrm;
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  #include <skinning_vertex>
+  mat4 mm=modelMatrix;
+  #ifdef USE_INSTANCING
+  mm=modelMatrix*instanceMatrix;
+  #endif
+  vec4 wp=mm*vec4(transformed,1.);
+  vec4 vp=viewMatrix*wp; vZ=-vp.z;
+  vec4 c=projectionMatrix*vp;
+  vec3 n=normalize(mat3(viewMatrix)*(mat3(mm)*objectNormal));
+  vec2 d=n.xy/max(length(n.xy),.32);
+  /* stable on-screen weight: thickens up close, never vanishes far away, with a brushy wobble */
+  float px=uWidth*uLineScale*m*clamp(5.2/max(vZ,.2),.52,1.55)*(.82+.36*sin(wp.x*19.+wp.y*23.+wp.z*17.)*.5+.18)*uRes.y/1080.;
+  c.xy+=d*px*2./uRes*c.w;
+  c.z+=.00010*c.w;
+  gl_Position=c;
+}`;
+
+const OUTLINE_FRAG = /* glsl */ `
+layout(location=0) out vec4 oC;
+layout(location=1) out vec4 oI;
+uniform vec3 uInk; varying float vZ;
+void main(){ oC=vec4(uInk,vZ); oI=vec4(.5,.5,.5,0.); }`;
 
 export interface ToonOpts {
   color?: THREE.ColorRepresentation;
   shade?: THREE.ColorRepresentation;
-  deep?: THREE.ColorRepresentation;
-  spec?: 0 | 1 | 2;
-  specCol?: THREE.ColorRepresentation;
-  rim?: number;
-  rimCol?: THREE.ColorRepresentation;
   map?: THREE.Texture | null;
   uvScale?: [number, number];
-  vcol?: boolean;
-  env?: boolean;
-  id?: number;
-  emit?: number;
+  char?: boolean;
+  hair?: boolean;
+  mask?: boolean;
+  vertexColors?: boolean;
+  cutout?: boolean;
+  alphaOnly?: boolean;
+  flat?: boolean;
+  unlit?: boolean;
+  floor?: boolean;
+  blended?: boolean;
+  additive?: boolean;
+  opacity?: number;
+  emissive?: number;
+  rim?: number;
+  rimColor?: THREE.ColorRepresentation;
+  spec?: number;
+  hatch?: number;
+  zBias?: number;
   side?: THREE.Side;
-  /** uniforms shared per character (key light vector, silhouette, flash ...) */
-  actor?: ActorUniforms;
+  shared?: Record<string, THREE.IUniform>;
 }
 
-export interface ActorUniforms {
-  uKey: { value: THREE.Vector3 };
-  uRimDir: { value: THREE.Vector3 };
-  uSil: { value: number };
-  uSilCol: { value: THREE.Color };
-  uFlash: { value: number };
-}
-
-export function actorUniforms(): ActorUniforms {
-  return {
-    uKey: { value: new THREE.Vector3(-0.45, 0.55, 0.7).normalize() },
-    uRimDir: { value: new THREE.Vector3(0.5, 0.35, -0.8).normalize() },
-    uSil: { value: 0 },
-    uSilCol: { value: new THREE.Color('#0D0A14') },
-    uFlash: { value: 0 },
-  };
-}
-
-const ratio = (a: THREE.Color, b: THREE.Color) =>
-  new THREE.Color(a.r / Math.max(b.r, 0.02), a.g / Math.max(b.g, 0.02), a.b / Math.max(b.b, 0.02));
-
-export function toon(o: ToonOpts = {}): THREE.ShaderMaterial {
-  const base = new THREE.Color(o.color ?? '#ffffff');
-  const env = !!o.env;
-  const shade = o.shade ? ratio(new THREE.Color(o.shade), base) : new THREE.Color(...(env ? [0.77, 0.67, 0.74] : [0.72, 0.62, 0.78]) as [number, number, number]);
-  const deep = o.deep ? ratio(new THREE.Color(o.deep), base) : new THREE.Color(...(env ? [0.58, 0.47, 0.6] : [0.5, 0.4, 0.58]) as [number, number, number]);
-  const a = o.actor ?? actorUniforms();
-  return new THREE.ShaderMaterial({
-    defines: { ...(o.vcol ? { T_VCOL: 1 } : {}), ...(o.map ? { T_MAP: 1 } : {}), ...(env ? { T_ENV: 1 } : {}) },
-    uniforms: {
-      ...shared,
-      ...a,
-      uBase: { value: base },
-      uShade: { value: shade },
-      uDeep: { value: deep },
-      uSpec: { value: o.spec ?? 0 },
-      uSpecCol: { value: new THREE.Color(o.specCol ?? '#ffffff') },
-      uRim: { value: o.rim ?? (env ? 0 : 1) },
-      uRimCol: { value: new THREE.Color(o.rimCol ?? '#fff1d0') },
-      uId: { value: o.id ?? (env ? 0 : 1) },
-      uEmit: { value: o.emit ?? 0 },
-      uAlpha: { value: 1 },
-      map: { value: o.map ?? null },
-      uUvScale: { value: new THREE.Vector2(...(o.uvScale ?? [1, 1])) },
-    },
-    vertexShader: `${VERT_COMMON}
-varying vec3 vN; varying vec3 vW; varying vec4 vM; varying vec2 vUv2; varying vec3 vC;
-void main(){
-  vec3 wn; vec4 wp = toWorld(wn, normal);
-  vN = wn; vW = wp.xyz; vM = _mask; vUv2 = uv; vC = vec3(1.);
-  #ifdef T_VCOL
-    vC = _col;
-  #endif
-  #ifdef USE_INSTANCING_COLOR
-    vC *= instanceColor.rgb;
-  #endif
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}`,
+export function makeToon(o: ToonOpts = {}): THREE.ShaderMaterial {
+  const defines: Record<string, string> = {};
+  if (o.map) defines.HAS_MAP = '';
+  if (o.char) defines.CHAR = '';
+  if (o.hair) defines.HAIR = '';
+  if (o.mask) defines.HAS_MASK = '';
+  if (o.cutout) defines.CUTOUT = '';
+  if (o.alphaOnly) defines.ALPHA_ONLY = '';
+  if (o.flat) defines.FLATLIT = '';
+  if (o.unlit) defines.UNLIT = '';
+  if (o.floor) defines.FLOOR = '';
+  if (o.blended) defines.BLENDED = '';
+  const m = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    defines,
+    vertexShader: VERT,
     fragmentShader: FRAG,
-    side: o.side ?? THREE.DoubleSide,
-  });
-}
-
-export interface InkOpts { width?: number; color?: THREE.ColorRepresentation; id?: number; actor?: ActorUniforms; push?: number }
-
-/** Inverted hull: screen-space constant width, vertex-masked, depth-pushed over nose / eyelids. */
-export function ink(o: InkOpts = {}): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+    vertexColors: !!o.vertexColors,
+    side: o.side ?? THREE.FrontSide,
     uniforms: {
-      uRes: shared.uRes,
-      uOutlineK: shared.uOutlineK,
-      uMood: shared.uMood,
-      uWidth: { value: o.width ?? 3 },
-      uInk: { value: new THREE.Color(o.color ?? '#0D0A14') },
-      uId: { value: o.id ?? 1 },
-      uPush: { value: o.push ?? 0.035 },
-      uAlpha: { value: 1 },
+      ...U,
+      uColor: { value: new THREE.Color(o.color ?? '#ffffff') },
+      uShade: { value: new THREE.Color(o.shade ?? '#a08fb8') },
+      uMap: { value: o.map ?? null },
+      uUvS: { value: new THREE.Vector2(...(o.uvScale ?? [1, 1])) },
+      uHatch: { value: o.hatch ?? 1 },
+      uRim: { value: o.rim ?? 1 },
+      uRimCol: { value: new THREE.Color(o.rimColor ?? '#ffd58a') },
+      uSpec: { value: o.spec ?? 0 },
+      uEmis: { value: o.emissive ?? (o.unlit ? 1 : 0) },
+      uOpacity: { value: o.opacity ?? 1 },
+      uZBias: { value: o.zBias ?? 0 },
+      uSunAmt: { value: 0 },
+      uSil: { value: 0 },
+      uFlash: { value: new THREE.Vector4(1, 1, 1, 0) },
+      uPivot: { value: new THREE.Vector3() },
+      ...(o.shared ?? {}),
     },
-    vertexShader: `${VERT_COMMON}
-uniform vec2 uRes; uniform float uWidth, uPush, uOutlineK;
-void main(){
-  vec3 wn; vec4 wp = toWorld(wn, _hulln);
-  vec4 vp = viewMatrix * wp;
-  vec3 vn = normalize(mat3(viewMatrix) * wn);
-  vec4 clip = projectionMatrix * vp;
-  // effective distance normalised to a 45deg lens keeps line weight stable through FOV punches
-  float dist = max(clip.w * 2.414 / projectionMatrix[1][1], .05);
-  float px = uWidth * clamp(pow(3. / dist, .52), .46, 1.5) * uRes.y / 1080. * uOutlineK;
-  float len = length(vn.xy);
-  vec2 dir = vn.xy / max(len, 1e-4) * smoothstep(.0, .22, len);
-  vec4 back = projectionMatrix * vec4(vp.xyz + normalize(vp.xyz) * (.0015 + uPush * _mask.a), 1.);
-  clip.z = back.z / back.w * clip.w;
-  clip.xy += dir * px * _mask.g * 2. / uRes * clip.w;
-  gl_Position = clip;
-}`,
-    fragmentShader: `uniform vec3 uInk; uniform float uId, uAlpha; uniform vec4 uMood;
-void main(){ vec3 c = uInk; if (uId < .5) c = mix(c, c * uMood.rgb, uMood.a); gl_FragColor = vec4(c, uId * uAlpha); }`,
+  });
+  if (o.cutout && !o.blended) m.alphaToCoverage = false;
+  if (o.blended) applyBlend(m, !!o.additive);
+  return m;
+}
+
+/** VFX blending that leaves the depth stored in alpha (and the info target) untouched. */
+export function applyBlend(m: THREE.Material, additive = false) {
+  m.transparent = true;
+  m.depthWrite = false;
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.SrcAlphaFactor;
+  m.blendDst = additive ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+}
+
+export function makeOutline(width = 2.6, mask = false, ink: THREE.ColorRepresentation = INK): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    defines: mask ? { HAS_MASK: '' } : {},
+    vertexShader: OUTLINE_VERT,
+    fragmentShader: OUTLINE_FRAG,
     side: THREE.BackSide,
+    uniforms: { uRes: U.uRes, uLineScale: U.uLineScale, uWidth: { value: width }, uInk: { value: new THREE.Color(ink) } },
   });
 }
 
-/** Depth-only material for the key-light shadow map (handles skinned + instanced meshes). */
-export const shadowMaterial = new THREE.ShaderMaterial({
-  vertexShader: `${VERT_COMMON}
-void main(){ vec3 wn; gl_Position = projectionMatrix * viewMatrix * toWorld(wn, normal); }`,
-  fragmentShader: `void main(){ gl_FragColor = vec4(1.); }`,
+/** Anime fringe shadow: the hair mesh again, nudged along the light, multiplied only where the face wrote stencil. */
+export function makeHairShadow(): THREE.ShaderMaterial {
+  const m = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    uniforms: { uCol: { value: new THREE.Color('#e3a08f') } },
+    vertexShader: /* glsl */ `
+#include <common>
+#include <skinning_pars_vertex>
+void main(){
+  vec3 objectNormal=normal;
+  #include <skinbase_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  vec4 vp=viewMatrix*modelMatrix*vec4(transformed,1.);
+  vp.xyz+=vec3(.0045,-.0125,.010);
+  gl_Position=projectionMatrix*vp;
+}`,
+    fragmentShader: /* glsl */ `
+layout(location=0) out vec4 oC; layout(location=1) out vec4 oI; uniform vec3 uCol;
+void main(){ oC=vec4(uCol,1.); oI=vec4(1.); }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: THREE.EqualStencilFunc,
+    stencilZPass: THREE.IncrementStencilOp,
+  });
+  return m;
+}
+
+const depthMat = new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
-  colorWrite: false,
+  vertexShader: /* glsl */ `
+#include <common>
+#include <skinning_pars_vertex>
+void main(){
+  vec3 objectNormal=normal;
+  #include <skinbase_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  mat4 mm=modelMatrix;
+  #ifdef USE_INSTANCING
+  mm=modelMatrix*instanceMatrix;
+  #endif
+  gl_Position=projectionMatrix*viewMatrix*mm*vec4(transformed,1.);
+}`,
+  fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }',
 });
 
-/** Give runtime-built geometry the attributes the toon + hull shaders expect. */
-export function prep(g: THREE.BufferGeometry, th = 0.5, width = 1): THREE.BufferGeometry {
-  const p = g.attributes.position;
-  const n = p.count;
-  if (!g.attributes.normal) g.computeVertexNormals();
-  const nn = g.attributes.normal;
-  if (!g.attributes._mask) {
-    const m = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) m.set([th, width, 0, 0], i * 4);
-    g.setAttribute('_mask', new THREE.BufferAttribute(m, 4));
+/** Two crisp shadow maps: the flat (rendered once) and the actors (follows the hero). */
+export class Shadows {
+  private rtS = this.makeRT(3072);
+  private rtD = this.makeRT(1536);
+  private camS = new THREE.OrthographicCamera();
+  private camD = new THREE.OrthographicCamera(-6.4, 6.4, 6.4, -6.4, 0.1, 40);
+  staticDirty = true;
+
+  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {
+    U.uShS.value = this.rtS.depthTexture;
+    U.uShD.value = this.rtD.depthTexture;
+    const dir = U.uSun.value;
+    const c = new THREE.Vector3(0, 1.4, 0);
+    this.camS.position.copy(c).addScaledVector(dir, -22);
+    this.camS.up.set(0, 1, 0);
+    this.camS.lookAt(c);
+    this.camS.updateMatrixWorld();
+    const inv = this.camS.matrixWorldInverse;
+    const b = new THREE.Box3();
+    for (const x of [-9.2, 9.2]) for (const y of [-0.1, 3.3]) for (const z of [-5.4, 5.2]) b.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(inv));
+    Object.assign(this.camS, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y, near: Math.max(0.1, -b.max.z - 6), far: -b.min.z + 1 });
+    this.camS.updateProjectionMatrix();
+    this.camS.layers.set(LAYER.STATIC);
+    this.camD.layers.set(LAYER.DYNAMIC);
   }
-  if (!g.attributes._hulln) {
-    const acc = new Map<string, THREE.Vector3>();
-    const key = (i: number) => `${Math.round(p.getX(i) * 5e3)},${Math.round(p.getY(i) * 5e3)},${Math.round(p.getZ(i) * 5e3)}`;
-    const seen = new Set<string>();
-    for (let i = 0; i < n; i++) {
-      const k = key(i);
-      const nk = `${k}|${nn.getX(i).toFixed(2)},${nn.getY(i).toFixed(2)},${nn.getZ(i).toFixed(2)}`;
-      if (seen.has(nk)) continue;
-      seen.add(nk);
-      const v = acc.get(k) ?? new THREE.Vector3();
-      v.x += nn.getX(i); v.y += nn.getY(i); v.z += nn.getZ(i);
-      acc.set(k, v);
+
+  private makeRT(s: number) {
+    const depth = new THREE.DepthTexture(s, s, THREE.UnsignedIntType);
+    depth.compareFunction = THREE.LessEqualCompare;
+    depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    return new THREE.WebGLRenderTarget(s, s, { depthTexture: depth, generateMipmaps: false });
+  }
+
+  render(focus: THREE.Vector3) {
+    const r = this.renderer;
+    const prev = r.getRenderTarget();
+    this.scene.overrideMaterial = depthMat;
+    if (this.staticDirty) {
+      this.staticDirty = false;
+      r.setRenderTarget(this.rtS);
+      r.clear();
+      r.render(this.scene, this.camS);
+      U.uShSM.value.multiplyMatrices(this.camS.projectionMatrix, this.camS.matrixWorldInverse);
     }
-    const h = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) acc.get(key(i))!.clone().normalize().toArray(h, i * 3);
-    g.setAttribute('_hulln', new THREE.BufferAttribute(h, 3));
+    const c = this.camD;
+    // snap to texels so character shadows never shimmer
+    const step = 12.8 / 1536;
+    c.position.set(Math.round(focus.x / step) * step, 1, Math.round(focus.z / step) * step).addScaledVector(U.uSun.value, -16);
+    c.lookAt(c.position.x + U.uSun.value.x, c.position.y + U.uSun.value.y, c.position.z + U.uSun.value.z);
+    c.updateMatrixWorld();
+    r.setRenderTarget(this.rtD);
+    r.clear();
+    r.render(this.scene, c);
+    U.uShDM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    this.scene.overrideMaterial = null;
+    r.setRenderTarget(prev);
   }
-  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-  return g;
 }
 
-/** Clone a mesh as its ink hull and attach it next to the original. */
-export function addInk<T extends THREE.Mesh>(mesh: T, mat: THREE.ShaderMaterial): THREE.Mesh {
-  let hull: THREE.Mesh;
-  if ((mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) {
-    const s = mesh as unknown as THREE.SkinnedMesh;
-    const h = new THREE.SkinnedMesh(s.geometry, mat);
-    h.bind(s.skeleton, s.bindMatrix);
-    hull = h;
-  } else if ((mesh as unknown as THREE.InstancedMesh).isInstancedMesh) {
-    const s = mesh as unknown as THREE.InstancedMesh;
-    const h = new THREE.InstancedMesh(s.geometry, mat, s.instanceMatrix.count);
-    h.instanceMatrix = s.instanceMatrix;
-    h.count = s.count;
-    h.onBeforeRender = () => { h.count = s.count; };
-    hull = h;
-  } else hull = new THREE.Mesh(mesh.geometry, mat);
-  hull.frustumCulled = mesh.frustumCulled;
-  hull.layers.mask = mesh.layers.mask & ~(1 << LAYER.SHADOW);
-  hull.userData.ink = true;
-  if (mesh.parent) {
-    hull.position.copy(mesh.position); hull.quaternion.copy(mesh.quaternion); hull.scale.copy(mesh.scale);
-    mesh.parent.add(hull);
-  } else mesh.add(hull);
-  return hull;
+/* The sun only enters through known openings in the north wall, so "is this actor in the light"
+   can be answered analytically – no flicker from thin window bars. */
+export const OPENINGS: { x0: number; x1: number; y0: number; y1: number; on: () => boolean }[] = [];
+export function sunAt(p: THREE.Vector3, y = 1.1): number {
+  const d = U.uSun.value;
+  const s = (p.z + 4.6) / d.z;
+  const x = p.x - d.x * s;
+  const yy = p.y + y - d.y * s;
+  let a = 0;
+  for (const o of OPENINGS) {
+    if (!o.on()) continue;
+    const e = Math.min((x - o.x0) / 0.35, (o.x1 - x) / 0.35, (yy - o.y0) / 0.4 + 0.6, (o.y1 - yy) / 0.4 + 0.5);
+    a = Math.max(a, Math.min(1, Math.max(0, e)));
+  }
+  return a;
 }

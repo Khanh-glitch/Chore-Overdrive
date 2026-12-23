@@ -1,16 +1,20 @@
 # Chore Overdrive
 
-Prototype dọn nhà 3D trong ba phút. Đây là bản đã sửa Sóng Thần: sóng quét qua bàn ăn và bếp đến tường bên kia, cuốn vết bẩn rồi rút sạch trước khi trả điều khiển.
+Game hành động dọn nhà 3D: dọn căn hộ trước khi mẹ về. Bản hợp nhất giữ Chủ Nhật Vô Tận, Classic và Daily, bổ sung Việc Mẹ giao, cuộc gọi tương tác và hai tuyệt chiêu đặc biệt.
 
 ## Chơi ngay
-Tải [play/index.html](play/index.html) về và mở bằng Chrome hoặc Edge. File chứa toàn bộ tài nguyên cần để chạy offline.
 
-- **WASD** di chuyển, **J** hoặc chuột trái để dọn, **Space** để lướt.
-- Dọn để tích Nộ. Chọn Sóng Thần bằng **2**, rồi bấm **F** khi đầy Nộ.
-- **Q** đổi tuyệt chiêu.
+Tải [play/index.html](play/index.html), rồi mở bằng Chrome hoặc Edge có WebGL 2. Chơi offline, không cần máy chủ hay tài khoản.
+
+- **WASD** di chuyển, **J** quét, **K** lau, **Space** hoặc **Shift** lướt né.
+- **1** Hút Bụi, **2** Đại Hồng Thủy, **3** Rửa Bát: dùng nộ thường.
+- **4** Tổng Vệ Sinh Vũ Trụ hoặc **5** Vạn Dép: hạ trùm để nhận một lượt đặc biệt dùng chung.
+- **N/M** trả lời SMS; khi Mẹ gọi, chọn **1/2/3** hoặc bấm đáp án.
+- **E** tương tác, **Esc** tạm dừng và **Enter** bỏ qua đoạn phim khi có thể.
 
 ## Sửa và build
-Dùng Node.js 22.12+ (hoặc Node.js 24) và npm.
+
+Dùng Node.js 22.12+ (hoặc 24) và npm.
 
 ```sh
 npm ci
@@ -18,4 +22,4 @@ npm run dev
 npm run build
 ```
 
-Vite xuất bản một file độc lập tại `dist/index.html`. Bản đã kiểm tại `play/index.html` có thể chạy trực tiếp; không cần server hay tài khoản.
+Vite tạo bản tự chứa tại `dist/index.html`. `play/index.html` là bản offline đã kiểm, phát hành cùng mã nguồn.
