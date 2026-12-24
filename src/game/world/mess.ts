@@ -76,7 +76,7 @@ interface Bowl { i: number; p: THREE.Vector3; alive: boolean; wob: number }
 export interface Cleaned { cat: Cat3; w: number; p: THREE.Vector3; big?: boolean; kind?: Kind }
 export const WEIGHT = { litter: 1, bunny: 1.3, boss: 4, stain: 1.7, dish: 0.62 };
 const sw = (s: { k: number }) => (s.k === 4 ? 0.45 : WEIGHT.stain);
-export interface MessMod { litter: number; stain: number; bunny: number; dish: number; cans?: boolean }
+export interface MessMod { litter: number; stain: number; bunny: number; dish: number; cans?: boolean; /** dirty dishes in the sink (default: all 42) */ dishes?: number; /** week mode: no free boss bunny */ noBoss?: boolean }
 
 export class Mess {
   group = new THREE.Group();
@@ -174,8 +174,11 @@ export class Mess {
       for (let i = 0; i < T; i++) { const [x, zz] = this.spot(z, 0.25); this.stain(x, zz, r.range(0.3, 0.52), r.int(0, 2)); }
       for (let i = 0; i < B; i++) { const [x, zz] = this.spot(z, 0.3); this.bunny(x, zz, false); }
     }
-    const [bx, bz] = this.spot(1, 0.6); this.bunny(bx, bz, true);
-    for (const d of this.dishes) { d.st = 0; d.t = 0; d.p.copy(d.dirty); d.q.copy(d.dq); d.inst.set(d.i, d.p, d.q, 1); d.inst.tint(d.i, 0.8, 0.68, 0.5); }
+    if (!m.noBoss) { const [bx, bz] = this.spot(1, 0.6); this.bunny(bx, bz, true); }
+    const dirtyN = m.dishes ?? this.dishes.length;
+    this.dishes.forEach((d, n) => {
+      const dirty = n < dirtyN; d.st = dirty ? 0 : 2; d.t = 0; d.p.copy(dirty ? d.dirty : d.clean); d.q.copy(dirty ? d.dq : d.cq); d.inst.set(d.i, d.p, d.q, 1); d.inst.tint(d.i, ...((dirty ? [0.8, 0.68, 0.5] : [1, 1, 1]) as [number, number, number]));
+    });
     this.bowls = [...ROUND.map(([x, z]) => V().set(x, 0.452, z)), V().set(-2.48, 0.398, 0.56), V().set(3.34, 0.76, 0.98), V().set(4.2, 0.76, 0.5)].map((p, i) => ({ i, p, alive: true, wob: 0 }));
     this.R.free = []; for (const b of this.bowls) this.R.set(b.i, b.p, q0.identity(), 1);
     const t = this.tally(); this.total = t.all; this.zoneTotal = t.zones.map((q) => Math.max(1, q));
@@ -299,6 +302,34 @@ export class Mess {
     this.fx.words.emit('XOẢNG!', { x: b.p.x, y: b.p.y + 0.6, z: b.p.z }, { h: 0.55, fill: '#ff3b46' });
     for (let i = 0; i < 3; i++) { const a = rand(0, TAU), x = b.p.x + Math.cos(a) * 0.45, z = b.p.z + Math.sin(a) * 0.45; if (!blocked(x, z, 0.1)) this.litter('shard', x, z, 0.3); }
   }
+
+  /* ---------------------------------------------------------------- helpers for companions & upgrades */
+  private loose(it: Item) { return it.st === 'idle' || it.st === 'kick' || it.st === 'drop'; }
+  /** Send one loose piece of litter to the bin. */
+  collect(it: Item) { if (!this.loose(it) || !this.items.includes(it)) return false; this.toBin(it); return true; }
+  magnet(p: THREE.Vector3, r: number, max = 99) {
+    let n = 0;
+    for (const it of this.items) { if (n >= max) break; if (this.loose(it) && Math.hypot(it.p.x - p.x, it.p.z - p.z) < r) { this.toBin(it); n++; } }
+    return n;
+  }
+  collectRandom(n: number) {
+    const pool = this.items.filter((i) => i.st === 'idle'); const out: THREE.Vector3[] = [];
+    for (let k = 0; k < n && pool.length; k++) { const it = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; out.push(it.p.clone()); this.toBin(it); }
+    return out;
+  }
+  wipeNear(p: THREE.Vector3, r: number, max = 99) {
+    let n = 0;
+    for (const s of this.stains) { if (n >= max) break; if (!s.done && Math.hypot(s.x - p.x, s.z - p.z) < r + s.r * 0.5) { this.wipe(s); n++; } }
+    return n;
+  }
+  randomStain() { const l = this.stains.filter((s) => !s.done); return l.length ? l[Math.floor(Math.random() * l.length)] : null; }
+  nearestLitter(p: THREE.Vector3, stains = false) {
+    let best: THREE.Vector3 | null = null, bd = 1e9;
+    for (const it of this.items) if (it.st === 'idle') { const d = Math.hypot(it.p.x - p.x, it.p.z - p.z); if (d < bd) { bd = d; best = it.p; } }
+    if (stains) for (const s of this.stains) if (!s.done) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = new THREE.Vector3(s.x, 0, s.z); } }
+    return best as THREE.Vector3 | null;
+  }
+  get litterCount() { return this.items.reduce((n, i) => n + (i.st === 'fly' ? 0 : 1), 0) + this.bunnies.length; }
 
   /* ultimate hooks */
   beginOrbit() {

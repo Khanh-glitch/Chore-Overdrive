@@ -1,22 +1,41 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Game } from './game/game';
 import { PlayHud } from './ui/Hud';
-import { MotherExtraOverlay } from './ui/MotherExtraOverlay';
-import { MetaOverlay } from './ui/MetaOverlay';
-import { Loading, Pause, Pick, Report, Title } from './ui/Screens';
+import { useHud } from './ui/kit';
+import { MapScreen } from './ui/MapScreen';
+import { NodeScreen } from './ui/Nodes';
+import { Overlays } from './ui/Overlays';
+import { Loading, Pause, Report, ResultScreen } from './ui/Results';
+import { Pick, RelicPick } from './ui/Rewards';
+import { Title } from './ui/Title';
+
+/** Comic-panel swipe between the big beats. */
+function Wipe({ phase, calm }: { phase: string; calm: boolean }) {
+  const prev = useRef(phase);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (phase !== prev.current && (phase === 'map' || phase === 'intro' || phase === 'result') && prev.current !== 'load') setN((x) => x + 1);
+    prev.current = phase;
+  }, [phase]);
+  return n && !calm ? <div key={n} className="wipe" aria-hidden /> : null;
+}
 
 function Shell({ game }: { game: Game }) {
-  const s = useSyncExternalStore(game.hud.sub, game.hud.get);
+  const s = useHud(game);
   if (s.phase === 'load') return <Loading error={s.error} />;
   return (
     <>
       <PlayHud s={s} game={game} />
       {s.phase === 'title' && <Title s={s} game={game} />}
+      {s.phase === 'map' && s.run && <MapScreen key={`${s.run.week}-${s.run.at}`} s={s} game={game} />}
+      {s.phase === 'node' && s.node && <NodeScreen s={s} game={game} />}
       {s.phase === 'pick' && <Pick s={s} game={game} />}
-      {s.phase === 'result' && s.result && <Report s={s} game={game} />}
-      <MetaOverlay s={s} game={game}/>
-      <MotherExtraOverlay s={s} game={game}/>
+      {s.phase === 'relic' && <RelicPick s={s} game={game} />}
+      {s.phase === 'report' && s.report && <Report s={s} game={game} />}
+      {s.phase === 'result' && s.result && <ResultScreen s={s} game={game} />}
+      <Overlays s={s} game={game} />
       {s.paused && <Pause s={s} game={game} />}
+      <Wipe phase={s.phase} calm={s.reduce} />
     </>
   );
 }

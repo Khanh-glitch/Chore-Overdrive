@@ -37,7 +37,7 @@ export function intro(g: Game) {
   h.pos.set(-5.32, 0, 0.0); h.yaw = 0; h.prop(null); h.key(SLEEP, 0.01); h.setFace('shut'); h.update(0.02);
   // nap
   rig.move(t, 0, 1.95, { p: [-3.35, 1.35, 1.5], l: [-5.15, 0.62, -0.25], f: 36, r: 0.03 }, { p: [-3.7, 1.2, 1.05], l: [-5.2, 0.66, -0.35], f: 31, r: 0 }, ease.io2);
-  t.at(0.35, () => { snd.buzz(); g.set({ phone: 'Mẹ về tới đầu ngõ rồi nghen. 3 phút nữa có mặt.' }); }); t.at(0.55, () => snd.message());
+  t.at(0.35, () => { snd.buzz(); g.set({ phone: g.mode === 'classic' ? 'Mẹ về tới đầu ngõ rồi nghen. 3 phút nữa có mặt.' : 'Mẹ đi làm nha. Nhà bừa là biết tay. Chủ Nhật mẹ tổng kiểm tra!' }); }); t.at(0.55, () => snd.message());
   // oh no
   t.at(1.95, () => { h.setFace('panic'); snd.impact(0.6); rig.shake(0.9); g.spdTo = 1; u.uSpdCol.value.set(0.1, 0.08, 0.2); g.set({ phone: null }); fx.words.emit('MẸ VỀ?!', { x: -4.95, y: 1.18, z: -0.62 }, { h: 0.24, fill: '#ff3b46', life: 0.75, vy: 0.02 }); });
   t.span(1.95, 2.8, (k) => rig.shot(faceShot(g, lerp(0.95, 0.62, ease.out3(k)), 30, { x: 0.1, y: 0.05, r: 0.2 - k * 0.12 })));
@@ -98,7 +98,7 @@ export function finale(g: Game, win: boolean, end: () => void) {
 
   const dirt = g.reason === 'dirt', left = mess.items.find((i) => i.st === 'idle')?.p ?? mess.bunnies[0]?.p ?? (mess.stains[0] ? new THREE.Vector3(mess.stains[0].x, 0, mess.stains[0].z) : null) ?? new THREE.Vector3(3.9, 1.1, -3.6);
   const spot = g.reason === 'rug' ? new THREE.Vector3(-2.5, 0.08, 0.9) : left.clone();
-  if (g.reason !== 'bowl') {
+  if (g.reason === 'dirt' || g.reason === 'rug') {
     // the inspection
     t.at(c, () => { g.set({ scan: true, card: null }); snd.scan(); g.darkTo = 0; m.root.visible = false; m.shadow.visible = false; });
     const K: [number, number, number][] = [[3.9, 0.9, -3.6], [-2.4, 0.5, -3.7], [-5.4, 0.4, 0.2], [-1.0, 0.1, 2.9]], a = c;
@@ -126,8 +126,8 @@ export function finale(g: Game, win: boolean, end: () => void) {
   }
 
   // caught
-  t.at(c, () => { snd.release(); snd.alarm(); g.set({ cap: { who: 'Mẹ', text: g.reason === 'bowl' ? 'Chén con gà của mẹ đâu?' : g.reason === 'rug' ? 'Dưới thảm có cái gì cộm cộm vậy con?' : 'Cái gì kia?' } }); });
-  if (g.reason === 'bowl') t.span(c, c + 1.15, (k) => rig.shot({ p: [lerp(4.7, 4.95, k), 1.25, 0.9], l: [6.1, 1.34, 0.63], f: 27, r: 0.05 }));
+  t.at(c, () => { snd.release(); snd.alarm(); g.set({ cap: { who: 'Mẹ', text: g.reason === 'bowl' ? 'Chén con gà của mẹ đâu?' : g.reason === 'rug' ? 'Dưới thảm có cái gì cộm cộm vậy con?' : g.reason === 'faint' ? 'Nằm ăn vạ giữa nhà hả con?' : g.reason === 'mom' ? 'Còn dám né dép của mẹ hả?!' : 'Cái gì kia?' } }); });
+  if (g.reason !== 'dirt' && g.reason !== 'rug') t.span(c, c + 1.15, (k) => rig.shot({ p: [lerp(4.7, 4.95, k), 1.25, 0.9], l: [6.1, 1.34, 0.63], f: 27, r: 0.05 }));
   else { const up = spot.y + 0.1; t.span(c, c + 1.15, (k) => rig.shot({ p: [spot.x + lerp(1.5, 0.75, k), up + lerp(0.8, 0.45, k), spot.z + lerp(1.7, 0.95, k)], l: [spot.x, up, spot.z], f: lerp(46, 34, k), r: 0.08 }), ease.out5); t.at(c + 0.12, () => { fx.words.emit('!', { x: spot.x, y: up + 0.5, z: spot.z }, { h: 0.42, fill: '#ff3b46', life: 0.9, vy: 0 }); g.spdTo = 0.6; g.pipe.u.uSpdC.value.set(0.5, 0.45); }); }
   void dirt;
   const y = c + 1.15;
@@ -171,4 +171,86 @@ function after(g: Game, win: boolean) {
     h.pos.set(-1.1, 0, 0.72); h.yaw = Math.PI / 2; h.prop(null); h.key(KO, 0.01); h.setFace('dead'); m.pos.set(6.1, 0, 0.63); m.yaw = -Math.PI / 2; m.key(MP.proud, 0.01); m.setFace('cold'); m.backlit(0.4);
     q.span(0, 1e9, (_, t) => { g.rig.shot({ p: [-0.5 + Math.sin(t * 0.2) * 0.08, 0.78, 2.5], l: [-0.5, 0.42, 0.72], f: 44, r: 0.02 }); if (props) { props.slip.visible = true; props.slip.position.set(0, 0.1, 0.17).applyMatrix4(h.rig.b.head.matrixWorld); props.slip.position.y += 0.02; props.slip.rotation.set(0, 0.6, 0.25); } });
   }
+}
+
+/* ================================================================== Roguelite beats */
+
+/** A fast door check between days. */
+export function quickCheck(g: Game, pass: boolean, line: string, end: () => void) {
+  const { hero: h, mom: m, rig, vfx: fx, snd, room } = g;
+  const t = g.begin(pass ? 3.3 : 3.6, end);
+  g.skippable = true;
+  h.pos.set(3.5, 0, 1.25); h.yaw = Math.PI / 2; h.prop(null); h.setFace(pass ? 'happy' : 'sweat'); h.key(pass ? P.stand : SEIZA, 0.01); h.update(0.02); fx.clear();
+  m.root.visible = false; m.pos.set(6.1, 0, 0.63); m.yaw = -Math.PI / 2; m.setFace('cold'); m.backlit(0.7); m.key(MP.stand, 0.01); m.slipper.visible = false; m.basket.visible = true;
+  rig.move(t, 0, 0.75, { p: [4.4, 1.25, 2.1], l: [6.36, 1.05, 0.8], f: 36, r: 0.04 }, { p: [4.9, 1.15, 1.7], l: [6.36, 1.05, 0.9], f: 28, r: 0 }, ease.out2);
+  t.at(0.05, () => snd.keys(0.25));
+  t.at(0.45, () => snd.lock());
+  t.at(0.75, () => { snd.door(); room.hall.visible = true; m.root.visible = true; m.shadow.visible = true; g.darkTo = 0.35; rig.shake(0.7); });
+  t.span(0.75, 0.9, (k) => { room.door.rotation.y = -1.78 * ease.out3(k); });
+  rig.move(t, 0.75, 1.75, { p: [2.9, 0.45, 1.75], l: [6.2, 1.15, 0.6], f: 40, r: -0.06 }, { p: [3.3, 0.75, 1.5], l: [6.1, 1.25, 0.6], f: 34, r: -0.02 }, ease.out3);
+  t.at(1.75, () => {
+    g.darkTo = pass ? 0 : 0.55;
+    if (pass) { m.setFace('smile'); m.backlit(0); m.key(MP.proud, 0.12, ease.outBack); snd.ding(); fx.words.emit('NGOAN!', { x: 5.5, y: 1.75, z: 1.05 }, { h: 0.45, fill: '#ffd426', life: 1.1, vy: 0.04, roll: 0.09 }); }
+    else { m.setFace('rage'); m.backlit(0.55); m.slipper.visible = true; m.basket.visible = false; m.key(MP.charge, 0.16, ease.outBack); snd.alarm(); fx.words.emit('CHƯA SẠCH!', { x: 5.4, y: 1.9, z: 1.1 }, { h: 0.45, fill: '#ff3b46', life: 1.1, vy: 0.04 }); }
+    g.set({ cap: { who: 'Mẹ', text: line } });
+  });
+  rig.move(t, 1.75, 2.75, { p: [4.45, 1.3, 1.05], l: [6.1, 1.35, 0.63], f: 31, r: 0.02 }, { p: [4.7, 1.3, 0.9], l: [6.1, 1.35, 0.63], f: 26, r: 0 }, ease.out2);
+  if (pass) t.at(2.4, () => { h.setFace('happy'); h.key(CHEER, 0.16, ease.outBack); snd.zone(); });
+  else {
+    t.at(2.75, () => { m.key(MP.throw, 0.07, ease.in2); snd.throwIt(); });
+    t.at(3.05, () => { snd.slap(); snd.impact(1); rig.shot({ p: rel(g, 0.85, 0.75, 1.1), l: rel(g, 0, 0.95, 0), f: 40, r: -0.14 }); rig.shake(1.2); fx.words.emit('BỐP!!!', { x: h.pos.x, y: 1.5, z: h.pos.z + 0.3 }, { h: 0.55, fill: '#ffffff', life: 0.5 }); h.setFace('dead'); g.impact([0.5, 0.5], { inner: 0.2 }); });
+  }
+}
+
+/** A quick fly-over of today's disaster. */
+export function dayIntro(g: Game, title: string, sub: string, end: () => void) {
+  const { hero: h, rig, snd } = g;
+  const t = g.begin(2.5, () => { end(); rig.resume(0.6); });
+  g.skippable = true;
+  h.pos.set(0, 0, 1.6); h.yaw = 0; h.prop('broom'); h.setFace('fight'); h.key(P.stand, 0.01); h.update(0.02);
+  rig.move(t, 0, 1.5, { p: [-4.6, 3.1, 3.4], l: [-2.5, 0.2, -1.2], f: 52, r: 0.06 }, { p: [3.6, 2.9, 3.4], l: [1.8, 0.2, -1.6], f: 50, r: -0.04 }, ease.io2);
+  t.at(0.05, () => { snd.gust(); g.card(title, sub); });
+  t.at(1.5, () => { snd.sweep(2); h.setFace('rage'); });
+  rig.move(t, 1.5, 2.5, { p: [0.9, 0.5, 3.2], l: [0, 1.1, 1.6], f: 40, r: 0.06 }, { p: [0.4, 0.7, 3.5], l: [0, 1.15, 1.6], f: 36, r: 0 }, ease.out3);
+}
+
+/** Sunday. The key turns early. */
+export function momArrives(g: Game, end: () => void) {
+  const { hero: h, mom: m, rig, vfx: fx, snd, room } = g;
+  const t = g.begin(5.0, () => { g.set({ cap: null }); end(); rig.resume(0.7); });
+  g.skippable = true;
+  h.pos.set(2.4, 0, 0.7); h.yaw = Math.PI / 2; h.prop('broom'); h.setFace('sweat'); h.key(P.stand, 0.01); h.update(0.02); fx.clear();
+  m.root.visible = false; m.pos.set(5.3, 0, 0.63); m.yaw = -Math.PI / 2; m.setFace('cold'); m.backlit(0.85); m.key(MP.stand, 0.01); m.slipper.visible = false; m.basket.visible = true;
+  rig.move(t, 0, 1.3, { p: [4.2, 1.2, 2.3], l: [6.36, 1.0, 0.8], f: 34, r: 0.05 }, { p: [5.0, 1.12, 1.6], l: [6.36, 1.04, 0.95], f: 24, r: 0 }, ease.out2);
+  t.at(0.15, () => { snd.keys(0.3); g.darkTo = 0.3; });
+  t.at(0.8, () => { snd.lock(); snd.heart(1); });
+  t.at(1.3, () => { snd.door(); snd.impact(0.8); room.hall.visible = true; m.root.visible = true; m.shadow.visible = true; g.darkTo = 0.55; rig.shake(1.2); g.flash(0.9, 5, [1, 0.96, 0.82]); });
+  t.span(1.3, 1.45, (k) => { room.door.rotation.y = -1.78 * ease.out3(k); });
+  rig.move(t, 1.3, 2.6, { p: [2.4, 1.25, 2.55], l: [5.5, 1.1, 0.45], f: 46, r: -0.08 }, { p: [3.0, 1.3, 2.15], l: [5.45, 1.2, 0.55], f: 40, r: -0.02 }, ease.out3);
+  t.at(1.8, () => { snd.momStep(1); rig.shake(0.5); g.set({ cap: { who: 'Mẹ', text: 'Mẹ về sớm đây. CÁI NHÀ NÀY LÀ SAO?!' } }); });
+  t.at(2.55, () => g.set({ cap: null }));
+  t.at(2.6, () => { m.setFace('rage'); m.backlit(0.35); m.slipper.visible = true; m.basket.visible = false; m.key(MP.charge, 0.18, ease.outBack); snd.charge(1); g.card('Trùm cuối', 'MẸ ĐÃ VỀ!'); });
+  rig.move(t, 2.6, 3.9, { p: [3.9, 0.9, 1.6], l: [5.3, 1.4, 0.62], f: 40, r: 0.1 }, { p: [4.1, 1.1, 1.3], l: [5.3, 1.45, 0.62], f: 32, r: 0.04 }, ease.out3);
+  t.span(2.6, 3.9, (k) => { rig.shake(0.1 + k * 0.5); });
+  t.at(3.9, () => { h.setFace('panic'); snd.alarm(); m.backlit(0); });
+  rig.move(t, 3.9, 5.0, { p: [0.6, 2.2, 4.6], l: [3.4, 0.9, 0.4], f: 48, r: -0.04 }, { p: [0.9, 3.4, 5.4], l: [2.6, 0.5, 0], f: 46, r: 0 }, ease.io2);
+}
+
+/** She relents. Dinner is served. */
+export function momDefeated(g: Game, end: () => void) {
+  const { hero: h, mom: m, rig, vfx: fx, snd } = g;
+  const t = g.begin(6.2, end);
+  g.skippable = true;
+  m.pos.y = 0; m.slipper.visible = false; m.basket.visible = false; m.setFace('cold'); m.key(MP.stand, 0.2); m.backlit(0); m.shadow.visible = false;
+  h.pos.set(m.pos.x - 1.3, 0, m.pos.z + 0.35); if (h.pos.x < -5) h.pos.x = m.pos.x + 1.3;
+  h.yaw = Math.atan2(m.pos.x - h.pos.x, m.pos.z - h.pos.z); h.prop(null); h.key(SEIZA, 0.01); h.setFace('sweat'); h.update(0.02); fx.clear();
+  m.yaw = Math.atan2(h.pos.x - m.pos.x, h.pos.z - m.pos.z);
+  const face = () => { const s = Math.sin(m.yaw), c = Math.cos(m.yaw); return (d: number, y: number) => [m.pos.x + s * d + c * 0.95, y, m.pos.z + c * d - s * 0.95] as [number, number, number]; };
+  const f = face();
+  rig.move(t, 0, 2.2, { p: f(2.4, 1.1), l: [m.pos.x, 1.2, m.pos.z], f: 34 }, { p: f(1.8, 1.25), l: [m.pos.x, 1.32, m.pos.z], f: 28 }, ease.out2);
+  t.at(0.3, () => { snd.hush(0.8); g.darkTo = 0.2; g.set({ cap: { who: 'Mẹ', text: '…Thôi. Mẹ mệt rồi.' } }); });
+  t.at(2.2, () => { m.setFace('smile'); m.key(MP.proud, 0.2, ease.outBack); g.darkTo = 0; g.flash(0.8, 4, [1, 0.95, 0.8]); snd.ding(); snd.fanfare(); g.set({ cap: { who: 'Mẹ', text: 'Con dọn giỏi lắm. Vô ăn cơm, mẹ kho thịt rồi đó.' } }); });
+  t.span(2.2, 4.0, () => { if (Math.random() < 0.5) fx.sparks.emit({ x: m.pos.x + rand(-1.6, 1.6), y: rand(1.2, 2.6), z: m.pos.z + rand(-1, 1.4) }, { n: 1, k: SP.chip, size: 0.05, vel: 0.5, up: 0.4, g: 1.4, life: 1.5, c: [[1, 0.83, 0.15], [0.14, 0.7, 0.65], [0.93, 0.2, 0.25], [1, 1, 1]] }); });
+  t.at(3.4, () => { h.setFace('happy'); h.key(CHEER, 0.16, ease.outBack); snd.zone(); fx.words.emit('CON NGOAN NĂM!', { x: h.pos.x, y: 2.1, z: h.pos.z }, { h: 0.35, fill: '#ffd426', life: 1.6 }); });
+  rig.move(t, 3.4, 6.2, { p: [(h.pos.x + m.pos.x) / 2 + 0.2, 1.3, m.pos.z + 3.4], l: [(h.pos.x + m.pos.x) / 2, 1.0, m.pos.z], f: 42 }, { p: [(h.pos.x + m.pos.x) / 2 - 0.2, 1.1, m.pos.z + 2.8], l: [(h.pos.x + m.pos.x) / 2, 1.05, m.pos.z], f: 40 }, ease.io2);
 }

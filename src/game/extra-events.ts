@@ -61,6 +61,8 @@ ${inject}`);
   }
   get rageMultiplier(){return this.karaoke>0?1.5:1;}
   get blackoutRemaining(){return this.dark;}
+  /** Day-long power cut (roguelite modifier). */
+  setBlackout(s:number){this.dark=s;}
   get activePickups(){return this.parcels.filter(p=>p.life>0).length;}
   reset(){
     this.next=34; this.order=[]; this.index=0; this.dark=0; this.karaoke=0; this.darkness=0; this.beat=0; this.toastId=-1; this.toastTime=0; this.amount.value=0;

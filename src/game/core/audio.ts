@@ -238,6 +238,16 @@ export class Foley {
   throwIt() { this.n({ d: 0.6, g: 1, f: [420, 3600, 240], q: 0.9, a: 0.14, hit: true }); for (let k = 0; k < 9; k++) this.n({ d: 0.04, g: 0.4, f: [lerp(700, 2400, k / 9)], q: 2.4, t: 0.06 + k * 0.05, hit: true }); }
   slap() { this.n({ d: 0.03, g: 1.2, f: [2600], q: 0.5, hit: true }); this.n({ d: 0.12, g: 1, f: [1500, 400], q: 0.9, hit: true, rev: 0.6 }); }
 
+  /* ---------- roguelite ---------- */
+  hurt() { this.o({ w: 'square', d: 0.22, g: 0.2, f: [620, 210], hit: true, vib: [31, 30] }); this.n({ d: 0.08, g: 0.6, f: [1500, 500], q: 0.8, hit: true }); }
+  coin() { if (!this.gate('coin', 45)) return; const f = rand(1180, 1280); this.o({ w: 'square', d: 0.07, g: 0.06, f: [f, f], hit: true }); this.o({ w: 'square', d: 0.14, g: 0.07, f: [f * 1.34, f * 1.34], t: 0.055, hit: true }); }
+  xp() { if (this.gate('xp', 40)) this.o({ d: 0.09, g: 0.08, f: [700, 1400], hit: true }); }
+  levelUp() { [523, 659, 784, 1047].forEach((f, i) => this.o({ w: 'triangle', d: 0.3, g: 0.2, f: [f, f], t: i * 0.075, hit: true, rev: 0.4 })); }
+  cash() { this.modal(2100, [[1, 0.8, 0.3], [1.34, 0.6, 0.35], [2.1, 0.3, 0.2]], 0.2, { hit: true, rev: 0.3 }); this.n({ d: 0.06, g: 0.3, f: [5200], q: 1, hit: true }); }
+  womp() { this.o({ w: 'sawtooth', d: 0.35, g: 0.12, f: [233, 220], hit: true, vib: [6, 6] }); this.o({ w: 'sawtooth', d: 0.7, g: 0.12, f: [207, 150], t: 0.34, hit: true, vib: [7, 9] }); }
+  fanfare() { [[392, 0], [392, 0.12], [392, 0.24], [523, 0.36]].forEach(([f, t]) => { this.o({ w: 'square', d: t > 0.3 ? 0.6 : 0.1, g: 0.11, f: [f, f], t, hit: true, rev: 0.4 }); this.o({ w: 'triangle', d: t > 0.3 ? 0.6 : 0.1, g: 0.16, f: [f * 1.5, f * 1.5], t, hit: true }); }); }
+  stampSound() { this.thud(0.9); this.n({ d: 0.03, g: 0.6, f: [1200], q: 0.7, hit: true }); }
+
   /* ---------- interface ---------- */
   ui() { this.n({ d: 0.035, g: 0.2, f: [3600, 2200], q: 1.6 }); }
   pick() { this.o({ d: 0.12, g: 0.5, f: [240, 80], hit: true }); this.n({ d: 0.05, g: 0.5, f: [2400, 800], q: 1, hit: true }); this.modal(1244, [[1, 0.5, 0.5], [1.5, 0.4, 0.5], [2, 0.3, 0.4]], 0.2, { t: 0.05, rev: 0.3 }); }

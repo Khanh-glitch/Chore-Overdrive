@@ -71,6 +71,40 @@ export const washerGeo = () => build((b) => {
   b.blob(0.22, '#f4efe6', 0.24, 9, { y: 1.26, sy: 0.55 }); b.blob(0.14, '#f0b43c', 0.24, 2, { x: 0.2, y: 1.3, sy: 0.5 });
 });
 
+export const cookerGeo = () => build((b) => {
+  b.lathe([[0, 0], [0.36, 0], [0.46, 0.06], [0.51, 0.3], [0.48, 0.6], [0.43, 0.65], [0, 0.65]], '#f4efe6', { y: 0.07, seg: 28 });
+  b.torus(0.47, 0.018, '#c9b08a', { y: 0.6, rx: Math.PI / 2 });
+  b.lathe([[0, 0], [0.45, 0], [0.42, 0.09], [0.28, 0.19], [0, 0.23]], '#d8433a', { y: 0.76, seg: 28, rz: 0.08 });
+  b.ball(0.085, '#2b2632', { x: -0.02, y: 1.02 });
+  b.box(0.4, 0.17, 0.08, '#3b3f4a', { y: 0.27, z: 0.47, r: 0.03 });
+  b.ball(0.035, '#ff3b30', { x: -0.1, y: 0.27, z: 0.52 }); b.ball(0.035, '#ffd426', { x: 0.1, y: 0.27, z: 0.52 });
+  eye(b, -0.16, 0.52, 0.45, 0.085, -0.45); eye(b, 0.16, 0.52, 0.45, 0.085, 0.45);
+  b.box(0.2, 0.06, 0.05, '#2a1520', { y: 0.4, z: 0.49, r: 0.02 });
+  for (const s of [-1, 1]) {
+    b.tube([[s * 0.46, 0.42, 0], [s * 0.66, 0.48, 0.05], [s * 0.48, 0.6, 0]], 0.042, '#2b2632', { seg: 10 });
+    b.box(0.17, 0.11, 0.22, '#2b2632', { x: s * 0.24, y: 0.04, r: 0.03 });
+  }
+  for (let i = 0; i < 16; i++) b.blob(0.05, '#fff8ee', 0.12, i, { x: Math.cos(i * 2.4) * 0.41, y: 0.73 + (i % 3) * 0.018, z: Math.sin(i * 2.4) * 0.41, line: 0.5 });
+});
+
+export const ratGeo = () => build((b) => {
+  b.blob(0.14, '#8a7a72', 0.03, 4, { y: 0.14, sx: 0.85, sy: 0.75, sz: 1.35 });
+  b.ball(0.095, '#9a8a80', { y: 0.19, z: 0.2 });
+  b.add(weld(new THREE.ConeGeometry(0.055, 0.11, 10)), '#a8978c', { y: 0.175, z: 0.3, rx: Math.PI / 2 });
+  b.ball(0.02, '#e86f8a', { y: 0.175, z: 0.36 });
+  b.box(0.035, 0.035, 0.012, '#fff6e3', { y: 0.128, z: 0.315, r: 0.004, line: 0.5 });
+  for (const s of [-1, 1]) {
+    b.ball(0.055, '#f0a5b5', { x: s * 0.075, y: 0.285, z: 0.16, sz: 0.35 });
+    eye(b, s * 0.042, 0.225, 0.268, 0.026, s * 0.4);
+    b.tube([[s * 0.06, 0.07, 0.1], [s * 0.1, 0.01, 0.13]], 0.022, '#e89aaa', { seg: 6 });
+    b.tube([[s * 0.07, 0.07, -0.12], [s * 0.11, 0.01, -0.14]], 0.026, '#e89aaa', { seg: 6 });
+  }
+  b.tube([[0, 0.1, -0.18], [0.09, 0.05, -0.34], [0.02, 0.12, -0.5]], 0.017, '#e89aaa', { seg: 14 });
+  b.blob(0.12, '#c9923a', 0.05, 7, { y: 0.33, z: -0.07 });
+  b.cyl(0.035, 0.055, 0.055, '#8a5a12', { y: 0.45, z: -0.07 });
+  b.cyl(0.055, 0.055, 0.018, '#ffd23a', { y: 0.33, z: 0.052, rx: Math.PI / 2 });
+});
+
 export function dustBunny(big = false) {
   const b = new Builder(); const g = new THREE.IcosahedronGeometry(0.2, 4), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const a = Math.atan2(v.z, v.x), sp = Math.pow(Math.abs(Math.sin(a * 6 + v.y * 9)), 3) * 0.14 + Math.pow(Math.abs(Math.sin(v.y * 11 + a * 3)), 4) * 0.09; v.multiplyScalar(0.2 * (1 + sp)); if (v.y < -0.12) v.y = -0.12 + (v.y + 0.12) * 0.35; p.setXYZ(i, v.x, v.y, v.z); }

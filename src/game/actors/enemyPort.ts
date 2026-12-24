@@ -1,12 +1,12 @@
 /** House monsters. Bụi Tinh shed mess, roaches fly at your face, mosquitoes dive, socks stink – and four bosses. */
 import * as THREE from 'three';
 import { toonMesh as originalToon, charMat, lineMat, caster, LAYER_DYN } from '../gfx/toon';
-import { dustBunny, golemGeo, mosquitoGeo, roachGeo, sockGeo, washerGeo, wingGeo } from './enemyGeometry';
+import { cookerGeo, dustBunny, golemGeo, mosquitoGeo, ratGeo, roachGeo, sockGeo, washerGeo, wingGeo } from './enemyGeometry';
 export interface EnemyField { spot(r:number): [number, number]; blocked(x:number,z:number,r:number): boolean; bounds?: [number,number,number,number]; }
 const makeMesh=(geo:THREE.BufferGeometry,outline:number)=>{const g=originalToon(geo,charMat(),lineMat({px:outline})); caster(g,LAYER_DYN);return g;};
 
-export type Kind = 'bunny' | 'king' | 'roach' | 'mosquito' | 'sock' | 'golem' | 'washer' | 'queen';
-export const BOSSES: Kind[] = ['king', 'golem', 'washer', 'queen'];
+export type Kind = 'bunny' | 'king' | 'roach' | 'mosquito' | 'sock' | 'golem' | 'washer' | 'queen' | 'rat' | 'cooker';
+export const BOSSES: Kind[] = ['king', 'golem', 'washer', 'queen', 'cooker'];
 export type ESt = 'wait' | 'hop' | 'run' | 'hit' | 'tell' | 'leap' | 'fly' | 'charge' | 'suck' | 'stun' | 'dead';
 
 export interface Enemy {
@@ -16,14 +16,15 @@ export interface Enemy {
 export interface EnemyEvents {
   shed(e: Enemy): void; touch(e: Enemy): void; slam(e: Enemy): void; tell(e: Enemy): void; die(e: Enemy): void;
   bossDefeated?(e: Enemy): void;
+  escape?(e: Enemy): void;
   plate(from: THREE.Vector3, to: THREE.Vector3): void; stink(p: THREE.Vector3): void; brood(e: Enemy): void; suck(e: Enemy, dt: number): void; crash(e: Enemy): void;
 }
 
-export const DEFAULT_HP: Record<Kind,number>={bunny:3,roach:3,mosquito:2,sock:4,king:24,golem:32,washer:36,queen:30};
+export const DEFAULT_HP: Record<Kind,number>={bunny:3,roach:3,mosquito:2,sock:4,king:24,golem:32,washer:36,queen:30,rat:6,cooker:34};
 const STATS: Record<Kind, { r: number; base: number; outline: number }> = {
   bunny: { r: 0.27, base: 1.15, outline: 2.5 }, king: { r: 0.72, base: 3.1, outline: 3 }, roach: { r: 0.26, base: 1.2, outline: 2.2 },
   mosquito: { r: 0.22, base: 1.15, outline: 2 }, sock: { r: 0.3, base: 1.05, outline: 2.4 }, golem: { r: 0.62, base: 1.25, outline: 2.8 },
-  washer: { r: 0.72, base: 1.15, outline: 2.8 }, queen: { r: 0.6, base: 3.0, outline: 2.8 },
+  washer: { r: 0.72, base: 1.15, outline: 2.8 }, queen: { r: 0.6, base: 3.0, outline: 2.8 }, rat: { r: 0.26, base: 1.35, outline: 2.3 }, cooker: { r: 0.68, base: 1.2, outline: 2.8 },
 };
 
 export class EnemyPort {
@@ -52,7 +53,7 @@ export class EnemyPort {
   clear() { this.list.forEach((b) => this.release(b)); this.list = []; }
 
   private geometry(k: Kind | 'wing') {
-    return (this.geo[k] ??= k === 'bunny' ? dustBunny(false) : k === 'king' ? dustBunny(true) : k === 'roach' || k === 'queen' ? roachGeo() : k === 'mosquito' ? mosquitoGeo() : k === 'sock' ? sockGeo() : k === 'golem' ? golemGeo() : k === 'washer' ? washerGeo() : wingGeo());
+    return (this.geo[k] ??= k === 'bunny' ? dustBunny(false) : k === 'king' ? dustBunny(true) : k === 'roach' || k === 'queen' ? roachGeo() : k === 'mosquito' ? mosquitoGeo() : k === 'sock' ? sockGeo() : k === 'golem' ? golemGeo() : k === 'washer' ? washerGeo() : k === 'rat' ? ratGeo() : k === 'cooker' ? cookerGeo() : wingGeo());
   }
   private acquire(kind: Kind) {
     const hit = this.pool[kind]?.pop();
@@ -192,6 +193,36 @@ export class EnemyPort {
         } else if (b.st === 'suck') { face(6); ev.suck(b, sdt); b.m.rotation.y += 0; b.m.scale.setScalar(base * (1 + Math.sin(b.t * 20) * 0.04)); if (b.t > 2.2) { b.st = 'stun'; b.t = 0; b.m.scale.setScalar(base); } }
         else if (b.st === 'stun') { b.m.rotation.z = Math.sin(b.t * 8) * 0.1; if (b.t > 1.6) { b.st = 'wait'; b.t = 0; b.m.rotation.z = 0; } }
         else if (this.ballistic(b, sdt, 20)) ev.slam(b);
+      } else if (b.kind === 'cooker') {
+        /* boiling over: rice bowls, spoiled-rice steam and the occasional body slam */
+        if (b.st === 'wait') {
+          face(4); b.m.position.y = Math.abs(Math.sin(b.t * 16)) * 0.035;
+          if (d > 3.2) { b.v.set((dx / d) * 0.7, 0, (dz / d) * 0.7); this.move(b, sdt); }
+          if (b.t > 1.7) {
+            b.t = 0; b.n++; b.m.position.y = 0;
+            if (b.n % 3 === 0) { b.st = 'tell'; b.aim.set(hero.x, 0, hero.z); ev.tell(b); }
+            else if (b.n % 3 === 1) {
+              const from = new THREE.Vector3(b.p.x, 1.25, b.p.z), cnt = b.hp < b.max * 0.5 ? 5 : 3;
+              for (let k = 0; k < cnt; k++) ev.plate(from, new THREE.Vector3(hero.x + (k - (cnt - 1) / 2) * 0.9, 0, hero.z + (k % 2) * 0.6 - 0.3));
+              b.m.scale.set(base * 1.1, base * 0.9, base * 1.1);
+            } else for (let k = 0; k < 3; k++) { const a = (k / 3) * 6.28 + b.t; ev.stink(new THREE.Vector3(hero.x + Math.cos(a) * 1.25, 0, hero.z + Math.sin(a) * 1.1)); }
+          }
+          const k = Math.min(1, sdt * 6); b.m.scale.x += (base - b.m.scale.x) * k; b.m.scale.y += (base - b.m.scale.y) * k; b.m.scale.z += (base - b.m.scale.z) * k;
+        } else if (b.st === 'tell') this.windup(b, 0.7, 0.8);
+        else if (this.ballistic(b, sdt, 20)) ev.slam(b);
+      } else if (b.kind === 'rat') {
+        /* treasure rat: zigzags away from you, gives up and leaves after a while */
+        b.n += sdt;
+        if (b.st === 'wait') { b.st = 'run'; b.t = 0; }
+        if (b.t > 0.55 || Math.hypot(b.v.x, b.v.z) < 0.4) {
+          b.t = 0;
+          const away = Math.atan2(-dx, -dz) + (Math.random() - 0.5) * (d < 3 ? 1.6 : 4);
+          const sp = d < 3.2 ? 4.1 : 2.2;
+          b.v.set(Math.sin(away) * sp, 0, Math.cos(away) * sp);
+        }
+        face(14, Math.atan2(b.v.x, b.v.z)); this.move(b, sdt); b.m.position.y = Math.abs(Math.sin(b.n * 22)) * 0.05;
+        if (this.clampRoom(b, 0.35)) { b.v.set(-b.v.z, 0, b.v.x); }
+        if (b.n > 12) { this.ev.escape?.(b); this.release(b); this.list.splice(i, 1); continue; }
       } else if (b.kind === 'queen') {
         if (b.st === 'fly' || b.st === 'wait') {
           b.st = 'fly'; const a = b.t * 0.9 + b.seed * 6, tx = Math.cos(a) * 4.5, tz = Math.sin(a * 1.6) * 1.8;

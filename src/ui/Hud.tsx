@@ -1,11 +1,12 @@
-import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import familyUrl from '@/assets/family.jpg';
+import { useEffect, useRef, type PointerEvent } from 'react';
 import type { Btn } from '../game/core/input';
-import { NEED, STAGES, ULTS, type Game, type Hud as H } from '../game/game';
-import { ELEM, UPGRADES } from '../game/upgrades';
-
-export const Key = ({ children }: { children: ReactNode }) => <kbd className="key font-sans">{children}</kbd>;
-const sw = (px: number) => ({ '--sw': `${px}px` }) as CSSProperties;
+import { CHAR } from '../game/data/loadout';
+import { COMBO_WORDS, DAY_NAMES } from '../game/data/lines';
+import { MOD } from '../game/data/modifiers';
+import { elemCount } from '../game/data/upgrades';
+import { SPECIALS, STAGES, ULTS, type Game, type Hud } from '../game/game';
+import { BuildStrip, Coin, Hearts, Key, mmss, Portrait, sw } from './kit';
+import { Markers, Radar } from './Radar';
 
 const Slipper = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 40 20" className={className} aria-hidden>
@@ -20,149 +21,176 @@ const ICON = [
   <path key="2" d="M4 16c0-3 4-5 8-5s8 2 8 5-4 4-8 4-8-1-8-4zM6 12c0-2 3-4 6-4s6 2 6 4M8 8c0-2 2-3 4-3s4 1 4 3" />,
 ];
 
-const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-
-function Clock({ s }: { s: H }) {
-  const hot = s.time <= 30, k = Math.min(1, Math.max(0,1 - s.time / (s.duration||180)));
+function Clock({ s }: { s: Hud }) {
+  const hot = s.time <= (s.mode === 'classic' ? 30 : 15), k = Math.min(1, Math.max(0, 1 - s.time / (s.duration || 180)));
+  const mod = s.mod ? MOD[s.mod] : null;
   return (
-    <div className="absolute left-1/2 top-[max(10px,env(safe-area-inset-top))] w-[clamp(170px,24vw,270px)] -translate-x-1/2 text-center">
-      <div role="timer" aria-label={`Còn ${s.time} giây`} className={`font-display inked leading-none tabular-nums text-[clamp(38px,6.4vh,64px)] ${hot ? 'text-alarm' : 'text-paper'}`} style={{ ...sw(9), animation: hot ? 'throb 1s infinite' : undefined }}>{mmss(s.time)}</div>
-      <div className="relative mt-1.5 h-[5px] bg-ink/70">
+    <div className="safe-top absolute left-1/2 w-[clamp(170px,24vw,280px)] -translate-x-1/2 text-center max-sm:w-[140px]">
+      {s.mode !== 'classic' && (
+        <div className="inked -mb-1 text-[12px] font-extrabold uppercase tracking-wide max-sm:text-[10px]" style={sw(4)}>
+          {s.momFight ? 'Chủ nhật' : DAY_NAMES[s.day - 1]}{s.week > 1 ? ` · tuần ${s.week}` : ''}{mod ? <span title={mod.desc}> · {mod.icon} {mod.name}</span> : null}
+        </div>
+      )}
+      <div role="timer" aria-label={`Còn ${s.time} giây`} className={`font-display inked leading-none tabular-nums text-[clamp(36px,6vh,60px)] ${hot ? 'text-alarm' : 'text-paper'}`} style={{ ...sw(9), animation: hot ? 'throb 1s infinite' : undefined }}>{mmss(s.time)}</div>
+      <div className="relative mx-2 mt-1.5 h-[5px] bg-ink/70">
         <div className={`absolute inset-y-0 left-0 ${hot ? 'bg-alarm' : 'bg-paper'}`} style={{ width: `${k * 100}%`, transition: 'width 1s linear' }} />
-        <Slipper className="absolute -top-[8px] w-9 -translate-x-1/2" />
-        <span className="absolute -top-[10px] w-9 -translate-x-1/2" style={{ left: `${k * 100}%`, transition: 'left 1s linear' }}><Slipper className="w-9" /></span>
+        <span className="absolute -top-[9px] w-8 -translate-x-1/2" style={{ left: `${k * 100}%`, transition: 'left 1s linear' }}><Slipper className="w-8" /></span>
+        <span className="absolute -right-4 -top-[9px] text-[16px]">🚪</span>
       </div>
-      <div className="inked mt-2.5 text-[13px] font-extrabold" style={sw(4)}>Mẹ: {STAGES[s.stage].toLowerCase()}</div>
+      {!s.momFight && <div className="inked mt-2 text-[12px] font-extrabold max-sm:hidden" style={sw(4)}>Mẹ: {STAGES[s.stage].toLowerCase()}</div>}
+      {s.boss && (
+        <aside className="mx-auto mt-2 w-[min(340px,56vw)] -translate-x-[calc((min(340px,56vw)-100%)/2)] border-[3px] border-ink bg-ink px-2 py-1 text-paper shadow-[4px_4px_0_rgb(13_10_20/.5)]">
+          <div className="flex items-center justify-between gap-2 text-[12px] font-extrabold"><b className="font-display text-[13px]">{s.boss.mom ? '👩 ' : '👹 '}{s.boss.name}</b><span className="tabular-nums">{s.boss.hp}/{s.boss.max}</span></div>
+          <div key={s.boss.hp} className="mt-0.5 h-3 border-2 border-paper/80 bg-paper/10" style={{ animation: 'shake .18s both' }}><div className={`h-full ${s.boss.mom ? 'bg-[#ff4f8b]' : 'bg-alarm'}`} style={{ width: `${Math.min(100, (s.boss.hp / s.boss.max) * 100)}%`, transition: 'width .25s' }} /></div>
+          {s.boss.mom && <div className="mt-0.5 text-[10px] font-bold opacity-80">Dọn dẹp làm mẹ nguôi · Quét đúng nhịp để PHẢN DÉP · Lướt qua sóng âm</div>}
+        </aside>
+      )}
     </div>
   );
 }
 
-function Clean({ s }: { s: H }) {
-  const rows: [string, number][] = [['Rác', s.left[0]], ['Vết bẩn', s.left[1]], ['Chén đĩa', s.left[2]]];
+function PlayerCard({ s }: { s: Hud }) {
+  const week = s.mode !== 'classic';
   return (
-    <div className="absolute right-[clamp(14px,2.4vw,34px)] top-[max(12px,env(safe-area-inset-top))] text-right">
-      <div className="inked font-display leading-none text-[clamp(26px,4.4vh,44px)] tabular-nums" style={sw(7)}>{s.pct}<span className="text-[0.55em]">%</span></div>
-      <div className="inked text-[12px] font-extrabold max-sm:hidden" style={sw(4)}>sạch, mẹ cần {s.goal||NEED}%</div>
-      <ul className="mt-2 space-y-0.5 text-[13px] font-extrabold max-sm:mt-1 max-sm:text-[11px]">
-        {rows.map(([n, c]) => <li key={n} className={`inked ${c ? '' : 'text-glove'}`} style={sw(4)}>{n} <span className="tabular-nums">{c || 'xong'}</span></li>)}
-      </ul>
+    <div className="safe-top absolute left-[clamp(10px,1.6vw,24px)] flex items-start gap-2 max-sm:left-[62px] pointer-coarse:left-[62px] max-sm:!left-2 max-sm:!top-[66px]">
+      <Portrait id={s.char} size={58} />
+      <div className="min-w-0 pt-0.5">
+        <div className="inked flex items-center gap-2 text-[13px] font-extrabold leading-none" style={sw(4)}>{CHAR[s.char]?.name}{week && <span className="text-glove">Lv{s.level}</span>}</div>
+        {week && <div className="mt-1 max-w-[190px]"><Hearts hp={s.hp} max={s.hpMax} size={19} shield={s.shield} /></div>}
+        {week && !s.momFight && <div className="mt-1 h-[7px] w-[150px] border-2 border-ink bg-ink/60" role="meter" aria-label="Kinh nghiệm" aria-valuenow={s.xp} aria-valuemin={0} aria-valuemax={s.xpNext}><div className="h-full bg-[#8ff0ff]" style={{ width: `${Math.min(100, (s.xp / s.xpNext) * 100)}%`, transition: 'width .2s' }} /></div>}
+        <div className="mt-1 flex items-center gap-1.5">
+          {Array.from({ length: s.dashMax }, (_, i) => <span key={i} className={`h-[9px] w-5 -skew-x-12 border-2 border-ink ${i < s.dashes ? 'bg-paper' : 'bg-ink/50'}`} />)}
+          {week && <span key={s.coins} className="chip ml-1 !py-0 text-[13px] !shadow-none" style={{ animation: 'bump .2s both' }}><Coin size={14} /> <span className="tabular-nums">{s.coins}</span></span>}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Rage({ s }: { s: H }) {
+function Clean({ s, game }: { s: Hud; game: Game }) {
+  const rows: [string, string, number][] = [['🗑️', 'Rác', s.left[0]], ['🟤', 'Vết bẩn', s.left[1]], ['🍽️', 'Chén', s.left[2]]];
+  const need = s.goal, met = !s.momFight && s.pct >= need;
+  return (
+    <div className="safe-top absolute right-[clamp(10px,1.6vw,24px)] flex flex-col items-end gap-1.5 text-right">
+      <div className="inked font-display leading-none text-[clamp(26px,4.4vh,42px)] tabular-nums" style={sw(7)}><span className={met ? 'text-glove' : ''}>{s.pct}</span><span className="text-[0.55em]">%</span></div>
+      {!s.momFight && (
+        <>
+          <div className="relative h-[10px] w-[150px] border-2 border-ink bg-ink/60 max-sm:w-[90px]">
+            <div className={`h-full ${met ? 'bg-glove' : 'bg-paper'}`} style={{ width: `${s.pct}%`, transition: 'width .25s' }} />
+            <span className="absolute -bottom-1 -top-1 w-[3px] bg-alarm" style={{ left: `${need}%` }} />
+          </div>
+          <div className="inked text-[11px] font-extrabold" style={sw(4)}>{met ? 'Đạt rồi! Giữ vững' : `mẹ cần ${need}%`}</div>
+        </>
+      )}
+      <ul className="flex gap-2 text-[13px] font-extrabold max-sm:flex-col max-sm:items-end max-sm:gap-0.5 max-sm:text-[11px]">
+        {rows.map(([icon, n, c]) => <li key={n} title={n} className={`inked ${c ? '' : 'text-glove'}`} style={sw(4)}>{icon} <span className="tabular-nums">{c || '✓'}</span></li>)}
+      </ul>
+      {s.rival != null && (
+        <div className="mt-1 w-[160px] border-[3px] border-ink bg-paper px-2 py-1 text-left text-ink shadow-[3px_3px_0_#0d0a14] max-sm:hidden">
+          <div className="text-[11px] font-extrabold">🏆 Con nhà người ta: {s.rival}%</div>
+          <div className="mt-0.5 h-2 border border-ink bg-ink/15"><div className="h-full bg-[#2673d9]" style={{ width: `${s.rival}%` }} /></div>
+          <div className="text-[10px] font-bold">{s.pct > s.rival ? 'Đang hơn! Ngầu!' : 'Đang thua… mẹ buồn'}</div>
+        </div>
+      )}
+      <button type="button" className="btn-sm pointer-events-auto !px-2 !py-1 text-[11px] pointer-coarse:hidden" onClick={() => game.pause()} aria-label="Tạm dừng">⏸ Esc</button>
+    </div>
+  );
+}
+
+function Rage({ s, game }: { s: Hud; game: Game }) {
   const u = ULTS[s.ult];
   return (
-    <div className="absolute bottom-[clamp(14px,3vh,30px)] left-[clamp(14px,2.4vw,34px)] w-[clamp(210px,27vw,370px)] max-sm:bottom-auto max-sm:top-[108px] max-sm:w-[46vw]">
-      <div className="mb-2 flex items-end gap-2.5 max-sm:mb-1">
-        {ULTS.map((x, i) => (
-          <span key={x.name} className={`grid place-items-center border-[2.5px] border-ink ${i === s.ult ? `size-11 max-sm:size-8 ${s.ready ? 'bg-glove text-ink' : 'bg-paper text-ink'}` : 'size-8 bg-ink/65 text-paper/80 max-sm:size-6'}`}>
-            <svg viewBox="0 0 24 24" className="size-[72%] fill-none stroke-current" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICON[i]}</svg>
-          </span>
-        ))}
-        <span className="inked ml-1 text-[12px] font-extrabold leading-tight max-sm:hidden" style={sw(4)}>{u.kick}<br /><span className="font-display text-[15px] font-normal">{u.name}</span></span>
+    <div className="absolute bottom-[clamp(12px,2.6vh,26px)] left-[clamp(10px,1.6vw,24px)] w-[clamp(210px,27vw,360px)] max-sm:bottom-auto max-sm:top-[104px] max-sm:w-[44vw] pointer-coarse:bottom-auto pointer-coarse:top-[96px] pointer-coarse:w-[180px] max-sm:!top-[156px]">
+      {s.special > 0 && s.phase === 'play' && (
+        <div className="pointer-events-auto mb-2 flex flex-wrap items-center gap-1.5">
+          <span className="chip !bg-alarm !text-paper text-[11px]">TUYỆT KỸ x{s.special}</span>
+          {SPECIALS.map((x) => <button key={x.key} type="button" className="btn-sm !bg-glove !px-2 !py-1 text-[11px]" onClick={() => game.fireSpecial(x.key)}><Key>{x.key}</Key> {x.key === 4 ? 'Vũ Trụ' : 'Vạn Dép'}</button>)}
+        </div>
+      )}
+      <div className="mb-2 flex items-end gap-2 max-sm:mb-1">
+        {ULTS.map((x, i) => {
+          const res = elemCount(s.ups, x.group) >= 2;
+          return (
+            <button type="button" key={x.name} onClick={() => game.setUlt(i)} aria-label={x.name} className={`pointer-events-auto relative grid place-items-center border-[2.5px] border-ink ${i === s.ult ? `size-11 max-sm:size-8 ${s.ready ? 'bg-glove text-ink' : 'bg-paper text-ink'}` : 'size-8 bg-ink/65 text-paper/80 max-sm:size-6'}`}>
+              <svg viewBox="0 0 24 24" className="size-[72%] fill-none stroke-current" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICON[i]}</svg>
+              {res && <span className="absolute -right-1.5 -top-1.5 text-[11px]" title="Cộng hưởng: hoàn 40 Nộ">✨</span>}
+              <span className="absolute -bottom-1 -left-1 bg-ink px-1 text-[9px] font-extrabold leading-tight text-paper max-sm:hidden">{i + 1}</span>
+            </button>
+          );
+        })}
+        <span className="inked ml-1 text-[11px] font-extrabold leading-tight max-sm:hidden pointer-coarse:hidden" style={sw(4)}>{u.kick}<br /><span className="font-display text-[14px] font-normal">{u.name}</span></span>
       </div>
       <div className="gauge h-[18px] bg-ink p-[4px] max-sm:h-[13px] max-sm:p-[3px]" role="meter" aria-label="Thanh Nộ" aria-valuenow={s.rage} aria-valuemin={0} aria-valuemax={100}>
         <div className={`gauge h-full ${s.ready ? 'bg-glove' : 'bg-alarm'}`} style={{ width: `${s.rage}%`, transition: 'width .12s linear', animation: s.ready ? 'blink .5s infinite' : undefined }} />
       </div>
-      <div className="mt-2 h-6 text-[14px] font-extrabold max-sm:hidden">
+      <div className="mt-1.5 h-6 text-[13px] font-extrabold max-sm:hidden pointer-coarse:hidden">
         {s.ready ? <span className="inline-flex items-center gap-2 text-glove"><Key>R</Key><span className="inked" style={sw(4)}>tung Ultimate, quét sạch {u.what}</span></span> : <span className="inked" style={sw(4)}>Nộ {s.rage}</span>}
       </div>
     </div>
   );
 }
 
-function Upgrades({ ids }: { ids: string[] }) {
-  if (!ids.length) return null;
+function Combo({ s }: { s: Hud }) {
+  if (s.combo < 4) return null;
+  const word = COMBO_WORDS.find(([n]) => s.combo >= n)?.[1];
   return (
-    <ul className="absolute bottom-[clamp(14px,3vh,30px)] right-[clamp(14px,2.4vw,34px)] space-y-1.5 text-right text-[13px] font-extrabold max-sm:hidden">
-      {ids.map((id) => { const u = UPGRADES.find((x) => x.id === id)!; return <li key={id} className="inked" style={sw(4)}>{u.name} <span className="ml-1 inline-block size-3 border-2 border-ink align-[-1px]" style={{ background: u.curse ? '#ff2e3c' : ELEM[u.el].col }} /></li>; })}
-    </ul>
-  );
-}
-
-const edge = Array.from({ length: 34 }, (_, i) => [Math.sin(i * 12.9) * 6, Math.sin(i * 7.7) * 7]);
-const BRUSH = `M0,${26 + edge[0][0]} ${edge.map(([a], i) => `L${(i / 33) * 960},${20 + a + (i > 28 ? (i - 28) * 3 : 0)}`).join(' ')} L1000,62 L940,70 L985,88 L900,96 L955,116 ${edge.map(([, b], i) => `L${900 - (i / 33) * 900},${136 + b}`).join(' ')} Z`;
-
-export function Card({ c }: { c: NonNullable<H['card']> }) {
-  return (
-    <div key={c.id} className="absolute bottom-[13vh] left-0 w-[min(94vw,900px)] -rotate-[4deg]" role="status">
-      <svg viewBox="0 0 1000 156" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" style={{ animation: 'band 2.05s cubic-bezier(.2,.8,.2,1) both' }} aria-hidden><path d={BRUSH} fill="#0d0a14" /></svg>
-      <div className="relative px-[clamp(20px,5vw,70px)] py-[clamp(12px,2.6vh,26px)]" style={{ animation: 'band-text 2.05s cubic-bezier(.2,.8,.2,1) both' }}>
-        <div className="font-display text-[clamp(14px,2.2vh,22px)] leading-tight text-glove">{c.kick}</div>
-        <div className="font-display whitespace-nowrap uppercase leading-[1.18] text-paper text-[clamp(22px,min(5.1vw,7vh),58px)]">{c.title}</div>
-      </div>
+    <div className="absolute right-[clamp(16px,6vw,110px)] top-[46%] -rotate-6 text-right max-sm:top-[34%] short:right-[150px] short:top-[30%]">
+      <div key={s.combo} className="font-display inked leading-none text-glove text-[clamp(40px,8vh,82px)]" style={{ ...sw(11), animation: 'pop .16s both' }}>{s.combo}</div>
+      <div className="font-display inked text-[clamp(13px,2.2vh,20px)] leading-none" style={sw(6)}>{word}</div>
+      <div className="ml-auto mt-1 h-[6px] w-24 border-2 border-ink bg-ink/50"><div className="ml-auto h-full bg-glove" style={{ width: `${s.comboK * 100}%` }} /></div>
     </div>
   );
 }
 
-export function Phone({ text }: { text: string }) {
-  return (
-    <div role="status" className="absolute left-[clamp(14px,2.4vw,34px)] top-[max(14px,env(safe-area-inset-top))] flex max-w-[min(74vw,340px)] items-end gap-2.5 max-sm:top-[172px]" style={{ animation: 'buzz .12s 7' }}>
-      <span className="size-12 shrink-0 overflow-hidden rounded-full border-[3px] border-ink bg-glove" style={{ backgroundImage: `url(${familyUrl})`, backgroundSize: '270%', backgroundPosition: '20% 21%' }} role="img" aria-label="Mẹ" />
-      <span className="rounded-[18px] rounded-bl-[4px] border-[3px] border-ink bg-paper px-4 py-2.5 text-[15px] font-extrabold leading-snug text-ink">{text}</span>
-    </div>
-  );
-}
-
-function Pad({ game, ready }: { game: Game; ready: boolean }) {
+function Pad({ game, s }: { game: Game; s: Hud }) {
   const base = useRef<HTMLDivElement>(null), nub = useRef<HTMLDivElement>(null);
   const mv = (e: PointerEvent) => {
     const r = base.current!.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     game.input.stick = { x, y }; nub.current!.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`;
   };
-  const end = () => { game.input.stick = { x: 0, y: 0 }; nub.current!.style.transform = ''; };
+  const end = () => { game.input.stick = { x: 0, y: 0 }; if (nub.current) nub.current.style.transform = ''; };
+  useEffect(() => () => { game.input.stick = { x: 0, y: 0 }; }, [game]);
   const b = (k: Btn, label: string, c: string) => (
-    <button type="button" aria-label={label} className={`pointer-events-auto absolute grid place-items-center rounded-full border-[3px] border-ink font-display leading-none ${c}`} onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); game.input.press(k); }} onPointerUp={() => game.input.release(k)} onPointerCancel={() => game.input.release(k)}>{label}</button>
+    <button type="button" aria-label={label} className={`pointer-events-auto absolute grid touch-none place-items-center rounded-full border-[3px] border-ink font-display leading-none ${c}`} onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); game.input.press(k); }} onPointerUp={() => game.input.release(k)} onPointerCancel={() => game.input.release(k)}>{label}</button>
   );
   return (
     <div className="absolute inset-0 hidden pointer-coarse:block">
-      <div ref={base} className="pointer-events-auto absolute bottom-[max(22px,env(safe-area-inset-bottom))] left-5 size-32 touch-none rounded-full border-[3px] border-ink bg-paper/25" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); mv(e); }} onPointerMove={(e) => { if (e.buttons) mv(e); }} onPointerUp={end} onPointerCancel={end}>
+      <div ref={base} className="pointer-events-auto absolute bottom-[max(22px,env(safe-area-inset-bottom))] left-5 size-32 touch-none rounded-full border-[3px] border-ink bg-paper/25 max-sm:bottom-6" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); mv(e); }} onPointerMove={(e) => { if (e.buttons) mv(e); }} onPointerUp={end} onPointerCancel={end}>
         <div ref={nub} className="absolute inset-[30%] rounded-full border-[3px] border-ink bg-paper" />
       </div>
       {b('atk', 'QUÉT', 'bottom-[max(26px,env(safe-area-inset-bottom))] right-6 size-24 bg-paper text-ink text-[17px]')}
       {b('dash', 'LƯỚT', 'bottom-[max(18px,env(safe-area-inset-bottom))] right-[134px] size-[70px] bg-paper/80 text-ink text-[13px]')}
-      {b('ult', 'NỘ', `bottom-[136px] right-10 size-[74px] text-[18px] ${ready ? 'bg-glove text-ink' : 'bg-ink/55 text-paper/50'}`)}
+      {b('ult', 'NỘ', `bottom-[136px] right-10 size-[74px] text-[18px] ${s.ready ? 'bg-glove text-ink' : 'bg-ink/55 text-paper/50'}`)}
       <button type="button" aria-label="Tạm dừng" className="pointer-events-auto absolute left-3 top-3 grid size-11 place-items-center border-[3px] border-ink bg-paper font-display text-ink" onClick={() => game.pause()}>II</button>
     </div>
   );
 }
 
-export function PlayHud({ s, game }: { s: H; game: Game }) {
-  const play = s.phase === 'play' || s.phase === 'pick';
+export function PlayHud({ s, game }: { s: Hud; game: Game }) {
+  const play = s.phase === 'play' || (s.phase === 'pick' && s.pickReason !== 'reward');
+  if (!play) return null;
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {play && <><Clock s={s} /><Clean s={s} /><Rage s={s} /><Upgrades ids={s.ups} /></>}
-      {s.phase === 'play' && <Pad game={game} ready={s.ready} />}
-      {play && s.combo >= 4 && (
-        <div className="absolute right-[clamp(16px,6vw,110px)] top-[38%] -rotate-6 text-right">
-          <div key={s.combo} className="font-display inked leading-none text-glove text-[clamp(44px,9vh,92px)]" style={{ ...sw(11), animation: 'pop .16s both' }}>{s.combo}</div>
-          <div className="font-display inked text-[clamp(14px,2.4vh,22px)] leading-none" style={sw(6)}>liên hoàn</div>
+      {s.phase === 'play' && <Markers game={game} />}
+      {s.hp === 1 && s.mode !== 'classic' && <div className="absolute inset-0" style={{ boxShadow: 'inset 0 0 90px 30px rgb(255 46 60 / .45)' }} />}
+      {s.hurtId > 0 && <div key={s.hurtId} className="absolute inset-0" style={{ boxShadow: 'inset 0 0 130px 50px rgb(255 30 50 / .8)', animation: 'hurt .7s both' }} />}
+      {s.time <= 10 && s.time > 0 && <div className="absolute inset-0" style={{ boxShadow: 'inset 0 0 80px 20px rgb(255 46 60 / .35)', animation: 'blink 1s infinite' }} />}
+      <PlayerCard s={s} />
+      <Clock s={s} />
+      <Clean s={s} game={game} />
+      <Rage s={s} game={game} />
+      <div className="absolute bottom-[clamp(12px,2.6vh,26px)] right-[clamp(10px,1.6vw,24px)] flex max-w-[min(360px,30vw)] flex-col items-end gap-2 pointer-coarse:bottom-2 pointer-coarse:left-1/2 pointer-coarse:right-auto pointer-coarse:max-w-[46vw] pointer-coarse:-translate-x-1/2 pointer-coarse:items-center">
+        {s.canEarly && <button type="button" className="btn pointer-events-auto text-[15px]" style={{ animation: 'bob 1.4s infinite' }} onClick={() => game.callMomEarly()}><span>🛵 Đón mẹ sớm <Key>E</Key></span></button>}
+        <BuildStrip ups={s.ups} relics={s.relics} size={34} className="justify-end pointer-coarse:hidden" hideEmpty />
+        <div className="max-md:hidden pointer-coarse:hidden"><Radar game={game} /></div>
+      </div>
+      <Combo s={s} />
+      {s.phase === 'play' && s.tip && s.time > s.duration - 9 && (
+        <div className="absolute bottom-[clamp(16px,3.4vh,34px)] left-1/2 flex -translate-x-1/2 items-center gap-5 whitespace-nowrap text-[13px] font-extrabold pointer-coarse:hidden max-lg:bottom-[16vh]">
+          {([['WASD', 'chạy'], ['J', 'quét'], ['Space', 'lướt lau sàn'], ['R', 'Ultimate']] as const).map(([k, t]) => <span key={k} className="inline-flex items-center gap-2"><Key>{k}</Key><span className="inked" style={sw(4)}>{t}</span></span>)}
         </div>
       )}
-      {play && s.toast && (
-        <div key={s.toast.id} className="absolute left-[clamp(14px,2.4vw,34px)] top-[30%] -rotate-2 max-sm:top-[25%]" style={{ animation: 'toast 2.7s both' }} role="status">
-          <div className="font-display inked text-[clamp(20px,3.6vh,34px)] leading-tight" style={sw(8)}>{s.toast.text}</div>
-          {s.toast.sub && <div className="inked text-[15px] font-extrabold text-glove" style={sw(5)}>{s.toast.sub}</div>}
-        </div>
-      )}
-      {s.phase === 'play' && s.tip && s.time > 152 && (
-        <div className="absolute bottom-[clamp(16px,3.4vh,34px)] left-1/2 flex -translate-x-1/2 items-center gap-6 whitespace-nowrap text-[14px] font-extrabold pointer-coarse:hidden max-lg:bottom-[15vh]">
-          {([['WASD', 'chạy'], ['J', 'quét'], ['Space', 'lướt lau sàn']] as const).map(([k, t]) => <span key={k} className="inline-flex items-center gap-2"><Key>{k}</Key><span className="inked" style={sw(4)}>{t}</span></span>)}
-        </div>
-      )}
-      {s.phone && <Phone text={s.phone} />}
-      {s.card && s.phase !== 'result' && <Card c={s.card} />}
-      {s.scan && (
-        <div className="absolute inset-[9vh_6vw]" aria-hidden>
-          {['left-0 top-0 border-l-4 border-t-4', 'right-0 top-0 border-r-4 border-t-4', 'bottom-0 left-0 border-b-4 border-l-4', 'bottom-0 right-0 border-b-4 border-r-4'].map((c) => <span key={c} className={`absolute size-14 border-alarm ${c}`} />)}
-          <span className="absolute inset-x-0 h-[3px] bg-alarm" style={{ animation: 'sweepline .95s linear infinite alternate' }} />
-          <span className="font-display inked absolute bottom-4 left-6 text-[clamp(18px,3.4vh,32px)]" style={sw(7)}>Mẹ đang kiểm tra</span>
-        </div>
-      )}
-      {s.cap && s.phase !== 'result' && (
-        <p className="absolute inset-x-6 bottom-[13vh] text-center font-display inked text-[clamp(20px,4.2vh,40px)] leading-snug" style={{ ...sw(9), animation: 'pop .18s both' }}><span className="text-glove">{s.cap.who}: </span>{s.cap.text}</p>
-      )}
+      {s.phase === 'play' && <Pad game={game} s={s} />}
     </div>
   );
 }
