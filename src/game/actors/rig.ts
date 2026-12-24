@@ -1,328 +1,230 @@
-/**
- * Character rig: loads the Blender-built GLB (custom normals, AO thresholds, outline masks),
- * dresses it with toon materials + inverted hulls and drives it with FK torso + IK limbs.
- */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { LAYER, makeHairShadow, makeOutline, makeToon, sunAt, type ToonOpts } from '../render/toon';
-import { Animator, O, type Pose } from './pose';
+import { clamp, DEG, lerp } from '../core/math';
 
-const NAMES = {
-  hips: 'J_Bip_C_Hips', spine: 'J_Bip_C_Spine', chest: 'J_Bip_C_Chest', uchest: 'J_Bip_C_UpperChest', neck: 'J_Bip_C_Neck', head: 'J_Bip_C_Head',
-  shL: 'J_Bip_L_Shoulder', uaL: 'J_Bip_L_UpperArm', laL: 'J_Bip_L_LowerArm', haL: 'J_Bip_L_Hand',
-  shR: 'J_Bip_R_Shoulder', uaR: 'J_Bip_R_UpperArm', laR: 'J_Bip_R_LowerArm', haR: 'J_Bip_R_Hand',
-  ulL: 'J_Bip_L_UpperLeg', llL: 'J_Bip_L_LowerLeg', ftL: 'J_Bip_L_Foot', ulR: 'J_Bip_R_UpperLeg', llR: 'J_Bip_R_LowerLeg', ftR: 'J_Bip_R_Foot',
+/** Rest-pose measurements, metres. */
+export interface Dims {
+  hip: number; spine: number; chest: number; neck: number; head: number;
+  shX: number; shY: number; ua: number; fa: number;
+  thX: number; th: number; sh: number; ank: number;
+}
+
+/* Pose = flat float array so blending is one loop. Angles in degrees, positions in root space. */
+export const F = {
+  hip: 0, hipR: 3, spine: 6, chest: 9, neck: 12, head: 15,
+  fl: 18, fr: 23, // x y z pitch yaw
+  hl: 28, hr: 31, el: 34, er: 37, hlR: 40, hrR: 43, cl: 46, cr: 47,
+  w: 48, // x y z azimuth elevation roll
+  gl: 54, gr: 55, gp: 56, // grip weights + grip offsets (left, right) along the shaft
+  kl: 58, kr: 61, sq: 64, cu: 65, // knee poles, squash, cuff stretch
 } as const;
-type BN = keyof typeof NAMES;
-const PARENT: Partial<Record<BN, BN>> = { spine: 'hips', chest: 'spine', uchest: 'chest', neck: 'uchest', head: 'neck', shL: 'uchest', uaL: 'shL', laL: 'uaL', haL: 'laL', shR: 'uchest', uaR: 'shR', laR: 'uaR', haR: 'laR', ulL: 'hips', llL: 'ulL', ftL: 'llL', ulR: 'hips', llR: 'ulR', ftR: 'llR' };
+export const POSE_LEN = 66;
+export type Pose = Float32Array;
+export type PoseSpec = { [K in keyof typeof F]?: number | number[] };
 
-const RAD = Math.PI / 180;
-const V = () => new THREE.Vector3();
-const Q = () => new THREE.Quaternion();
-const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _a = V(), _b = V(), _c = V(), _d = V(), _q = Q(), _q2 = Q();
+const REST_SPEC: PoseSpec = {
+  fl: [0.1, 0, 0.02, 0, 10], fr: [-0.1, 0, 0.02, 0, -10],
+  hl: [0.25, 0.82, 0.05], hr: [-0.25, 0.82, 0.05], el: [0.5, 0, -1], er: [-0.5, 0, -1],
+  cl: 0.35, cr: 0.35, w: [0, 1, 0.3, 0, 0, 0], gp: [0.08, -0.3], kl: [0.18, 0, 1], kr: [-0.18, 0, 1],
+};
 
-function basis(primary: THREE.Vector3, secondary: THREE.Vector3, out: THREE.Quaternion) {
-  _x.copy(primary).normalize();
-  _z.crossVectors(_x, secondary);
-  if (_z.lengthSq() < 1e-8) _z.set(0, 0, 1).cross(_x);
-  _z.normalize();
-  _y.crossVectors(_z, _x);
-  return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+export function pose(s: PoseSpec, base?: Pose): Pose {
+  const o = base ? new Float32Array(base) : new Float32Array(POSE_LEN);
+  const put = (q: PoseSpec) => {
+    for (const k in q) {
+      const v = q[k as keyof PoseSpec]!, at = F[k as keyof typeof F];
+      if (typeof v === 'number') o[at] = v;
+      else for (let i = 0; i < v.length; i++) o[at + i] = v[i];
+    }
+  };
+  if (!base) put(REST_SPEC);
+  put(s);
+  return o;
+}
+export const mix = (out: Pose, a: Pose, b: Pose, t: number) => {
+  for (let i = 0; i < POSE_LEN; i++) out[i] = lerp(a[i], b[i], t);
+  return out;
+};
+
+export interface Key { t: number; p: Pose; e?: (t: number) => number }
+export function sample(out: Pose, k: Key[], t: number) {
+  if (t <= k[0].t) return out.set(k[0].p), out;
+  for (let i = 1; i < k.length; i++)
+    if (t <= k[i].t) {
+      const u = (t - k[i - 1].t) / (k[i].t - k[i - 1].t);
+      return mix(out, k[i - 1].p, k[i].p, k[i].e ? k[i].e!(u) : u);
+    }
+  out.set(k[k.length - 1].p);
+  return out;
 }
 
-async function toBuffer(url: string): Promise<ArrayBuffer> {
-  if (!url.startsWith('data:')) return (await fetch(url)).arrayBuffer();
-  const s = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-  return u.buffer;
-}
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const eul = new THREE.Euler(0, 0, 0, 'YXZ');
+const X = V(), Z = V(), M = new THREE.Matrix4();
+const d = V(), pl = V(), ud = V(), ld = V(), el = V(), y = V(), t1 = V(), t2 = V(), ax = V();
+const q1 = Q(), q2 = Q(), uq = Q(), lq = Q(), hq = Q();
 
-export type PartLook = ToonOpts & { outline?: number };
+const basis = (out: THREE.Quaternion, yy: THREE.Vector3, hint: THREE.Vector3) => {
+  X.crossVectors(yy, hint);
+  if (X.lengthSq() < 1e-8) X.set(1, 0, 0);
+  X.normalize(); Z.crossVectors(X, yy).normalize();
+  return out.setFromRotationMatrix(M.makeBasis(X, yy, Z));
+};
 
-interface Spring { bone: THREE.Object3D; axis: THREE.Vector3; len: number; cur: THREE.Vector3; prev: THREE.Vector3; stiff: number; drag: number; grav: number; rest: THREE.Quaternion }
-interface Limb { l1: number; l2: number; d1: THREE.Vector3; d2: THREE.Vector3; pr: THREE.Vector3; r1: THREE.Quaternion; r2: THREE.Quaternion }
+export type BoneName = string;
 
 export class Rig {
   root = new THREE.Group();
-  private flip = new THREE.Group();
-  bones = {} as Record<BN, THREE.Object3D>;
-  private rest = {} as Record<BN, THREE.Vector3>;
-  private off = {} as Record<BN, THREE.Vector3>;
-  /** parent's rest rotation in model space + local rest rotation: poses stay axis-aligned whatever the exporter did */
-  private pr = new Map<THREE.Object3D, { p: THREE.Quaternion; pi: THREE.Quaternion; r: THREE.Quaternion }>();
-  private pos = {} as Record<BN, THREE.Vector3>;
-  private rot = {} as Record<BN, THREE.Quaternion>;
-  private limbs = {} as Record<'aL' | 'aR' | 'lL' | 'lR', Limb>;
-  private fingers: { b: THREE.Object3D; side: number; thumb: number; i: number }[] = [];
-  parts: Record<string, THREE.SkinnedMesh> = {};
-  mats: THREE.ShaderMaterial[] = [];
-  private faces: THREE.SkinnedMesh[] = [];
-  private springs: Spring[] = [];
-  anim = new Animator();
   weapon = new THREE.Group();
-  /** world-space hand positions after the last apply (root space) */
-  palmL = V(); palmR = V();
-  height = 1.62;
-  private face: Record<string, number> = {};
-  private faceT: Record<string, number> = {};
-  private blinkT = 2; autoBlink = true;
-  /** limited animation: 0 = full rate, otherwise poses are held on this many drawings per second */
-  drawings = 0; private hold = 0;
-  scaleY = 1;
+  bones: THREE.Bone[] = [];
+  b: Record<BoneName, THREE.Bone> = {};
+  rest: Record<BoneName, THREE.Vector3> = {};
+  skeleton!: THREE.Skeleton;
 
-  static async load(url: string, looks: Record<string, PartLook>): Promise<Rig> {
-    const loader = new GLTFLoader();
-    await MeshoptDecoder.ready;
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    const g = await loader.parseAsync(await toBuffer(url), '');
-    return new Rig(g.scene, looks);
-  }
-
-  constructor(scene: THREE.Group, looks: Record<string, PartLook>) {
-    // rest data is measured in raw model space, so the 180° turn (VRM faces -Z) is applied last
-    this.flip.add(scene);
-    this.root.add(this.flip, this.weapon);
-    scene.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(this.flip.matrixWorld).invert();
-    const all: Record<string, THREE.Object3D> = {};
-    scene.traverse((o) => { all[o.name] = o; });
-    for (const k of Object.keys(NAMES) as BN[]) {
-      const b = all[NAMES[k]];
-      this.bones[k] = b;
-      const w = b.getWorldPosition(V()).applyMatrix4(inv);
-      this.rest[k] = V().set(-w.x, w.y, -w.z);
-      this.pos[k] = this.rest[k].clone(); this.rot[k] = Q();
+  constructor(public D: Dims) {
+    const { D: d0 } = this;
+    const add = (n: string, parent: string | null, p: [number, number, number]) => {
+      const b = new THREE.Bone();
+      b.name = n;
+      this.rest[n] = new THREE.Vector3(...p);
+      this.b[n] = b;
+      this.bones.push(b);
+      if (parent) { this.b[parent].add(b); b.position.copy(this.rest[n]).sub(this.rest[parent]); }
+      else { this.root.add(b); b.position.copy(this.rest[n]); }
+    };
+    add('hips', null, [0, d0.hip, 0]);
+    add('spine', 'hips', [0, d0.spine, 0]);
+    add('chest', 'spine', [0, d0.chest, 0]);
+    add('neck', 'chest', [0, d0.neck, -0.01]);
+    add('head', 'neck', [0, d0.head, 0]);
+    add('hair', 'head', [0, d0.head + 0.12, -0.02]);
+    for (const [s, n] of [[1, 'L'], [-1, 'R']] as const) {
+      const x = d0.shX * s, e = d0.shY - d0.ua, w = e - d0.fa;
+      add(`ua${n}`, 'chest', [x, d0.shY, -0.006]);
+      add(`fa${n}`, `ua${n}`, [x, e, -0.006]);
+      add(`cu${n}`, `fa${n}`, [x, w + 0.11, -0.006]);
+      add(`ha${n}`, `fa${n}`, [x, w, -0.006]);
+      add(`f1${n}`, `ha${n}`, [x, w - 0.092, -0.006]);
+      add(`f2${n}`, `f1${n}`, [x, w - 0.132, -0.006]);
+      add(`tb${n}`, `ha${n}`, [x - s * 0.006, w - 0.03, 0.026]);
+      const tx = d0.thX * s, hy = d0.hip - 0.025;
+      add(`th${n}`, 'hips', [tx, hy, 0]);
+      add(`sh${n}`, `th${n}`, [tx, hy - d0.th, 0]);
+      add(`ft${n}`, `sh${n}`, [tx, hy - d0.th - d0.sh, 0]);
     }
-    for (const k of Object.keys(NAMES) as BN[]) { const p = PARENT[k]; this.off[k] = p ? this.rest[k].clone().sub(this.rest[p]) : V(); }
-    this.height = this.rest.head.y + 0.08;
-    const limb = (a: BN, b: BN, pr: THREE.Vector3): Limb => { const d1 = this.off[a].clone(), d2 = this.off[b].clone(); const l1 = d1.length(), l2 = d2.length(); d1.normalize(); d2.normalize(); return { l1, l2, d1, d2, pr, r1: basis(d1, pr, Q()).invert(), r2: basis(d2, pr, Q()).invert() }; };
-    this.limbs = { aL: limb('laL', 'haL', V().set(0, 0, -1)), aR: limb('laR', 'haR', V().set(0, 0, -1)), lL: limb('llL', 'ftL', V().set(0, 0, 1)), lR: limb('llR', 'ftR', V().set(0, 0, 1)) };
-    for (const s of ['L', 'R']) for (const [f, th] of [['Thumb', 1], ['Index', 0], ['Middle', 0], ['Ring', 0], ['Little', 0]] as const) for (let i = 1; i <= 3; i++) { const b = all[`J_Bip_${s}_${f}${i}`]; if (b) this.fingers.push({ b, side: s === 'L' ? 1 : -1, thumb: th, i }); }
+    add('ap1', 'hips', [0, d0.hip + 0.08, 0.09]);
+    add('ap2', 'ap1', [0, d0.hip - 0.12, 0.12]);
+    this.root.add(this.weapon);
+    this.root.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(this.bones);
+  }
 
-    const norm = (b: THREE.Object3D) => { const q = b.parent!.getWorldQuaternion(new THREE.Quaternion()); this.pr.set(b, { p: q, pi: q.clone().invert(), r: b.quaternion.clone() }); };
-    (Object.keys(NAMES) as BN[]).forEach((k) => norm(this.bones[k])); this.fingers.forEach((f) => norm(f.b));
-    this.flip.rotation.y = Math.PI;
-    const meshes: THREE.SkinnedMesh[] = [];
-    scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
-    for (const m of meshes) {
-      const name = m.name.replace(/_\d+$/, '');
-      const look = looks[name];
-      if (!look) { m.visible = false; continue; }
-      const mat = makeToon({ char: true, mask: true, ...look });
-      m.material = mat; m.frustumCulled = false; m.layers.enable(LAYER.DYNAMIC);
-      this.parts[name] = m; this.mats.push(mat);
-      if (m.morphTargetInfluences) this.faces.push(m);
-      if (look.outline) {
-        const h = new THREE.SkinnedMesh(m.geometry, makeOutline(look.outline, true));
-        h.bind(m.skeleton, m.bindMatrix); h.frustumCulled = false; h.userData.hull = true;
-        if (m.morphTargetInfluences) { h.morphTargetInfluences = m.morphTargetInfluences; h.morphTargetDictionary = m.morphTargetDictionary; }
-        m.parent!.add(h);
-        m.userData.hullMesh = h;
-      }
-      if (name === 'face') Object.assign(mat, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-      if (name === 'hair') {
-        Object.assign(mat, { stencilWrite: true, stencilRef: 0, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-        const s = new THREE.SkinnedMesh(m.geometry, makeHairShadow()); s.bind(m.skeleton, m.bindMatrix); s.frustumCulled = false; s.renderOrder = 1; m.parent!.add(s);
-      }
+  ix(n: string) { return this.bones.indexOf(this.b[n]); }
+  /** Swap L/R indices when mirroring geometry. */
+  swap = (i: number) => {
+    const n = this.bones[i].name, e = n.slice(-1);
+    return e === 'L' ? this.ix(`${n.slice(0, -1)}R`) : e === 'R' ? this.ix(`${n.slice(0, -1)}L`) : i;
+  };
+
+  skin(geo: THREE.BufferGeometry, mats: THREE.Material[]) {
+    for (const m of mats) {
+      const s = new THREE.SkinnedMesh(geo, m);
+      s.bind(this.skeleton, new THREE.Matrix4());
+      s.frustumCulled = false;
+      this.root.add(s);
     }
-    // spring bones (hair locks, hood, drawstrings)
-    scene.traverse((o) => {
-      if (!/^(HairJoint|J_Sec_(L|R)_HoodString2|J_Sec_C_Hood$)/.test(o.name)) return;
-      const ch = o.children.find((c) => !(c as THREE.Mesh).isMesh);
-      if (!ch || ch.position.length() < 0.004) return;
-      const str = o.name.includes('String');
-      this.springs.push({ bone: o, axis: ch.position.clone().normalize(), len: ch.position.length(), cur: V(), prev: V(), stiff: str ? 0.35 : 1.5, drag: str ? 0.08 : 0.3, grav: str ? 1.4 : 0.05, rest: o.quaternion.clone() });
-    });
   }
 
-  attach(b: BN, o: THREE.Object3D) {
-    // parent in rest-aligned space so authored offsets read as model axes (-Z = toes)
-    const n = this.pr.get(this.bones[b])!, g = new THREE.Group();
-    g.quaternion.copy(n.p).multiply(n.r).invert(); g.add(o); this.bones[b].add(g);
+  private pos: Record<string, THREE.Vector3> = { hips: V(), spine: V(), chest: V() };
+  private quat: Record<string, THREE.Quaternion> = { hips: Q(), spine: Q(), chest: Q() };
+  private joint(out: THREE.Vector3, parent: 'hips' | 'chest', n: string) {
+    return out.copy(this.rest[n]).sub(this.rest[parent]).applyQuaternion(this.quat[parent]).add(this.pos[parent]);
   }
-  private write(b: THREE.Object3D, q: THREE.Quaternion) {
-    const n = this.pr.get(b)!;
-    b.quaternion.set(-q.x, q.y, -q.z, q.w).multiply(n.p).premultiply(n.pi).multiply(n.r);
-  }
-  bonePos(b: BN, out: THREE.Vector3) { return this.bones[b].getWorldPosition(out); }
 
-  private set(k: BN, world: THREE.Quaternion) {
-    const p = PARENT[k];
-    this.rot[k].copy(world);
-    if (p) _q.copy(this.rot[p]).invert().multiply(world); else _q.copy(world);
-    this.write(this.bones[k], _q);
-  }
-  private fk(k: BN, local: THREE.Quaternion) {
-    const p = PARENT[k]!;
-    this.pos[k].copy(this.off[k]).applyQuaternion(this.rot[p]).add(this.pos[p]);
-    this.set(k, _q2.copy(this.rot[p]).multiply(local));
-  }
-  private place(k: BN) { const p = PARENT[k]!; this.pos[k].copy(this.off[k]).applyQuaternion(this.rot[p]).add(this.pos[p]); }
-  private eul(x: number, y: number, z: number, out: THREE.Quaternion) { return out.setFromEuler(_e.set(x * RAD, y * RAD, z * RAD, 'YXZ')); }
-
-  private solve(L: Limb, a: BN, b: BN, target: THREE.Vector3, pole: THREE.Vector3) {
-    const S = this.pos[a], dir = _a.copy(target).sub(S);
-    let d = dir.length(); const mx = (L.l1 + L.l2) * 0.9992;
-    dir.divideScalar(d || 1);
-    if (d > mx) { d = mx; target.copy(S).addScaledVector(dir, d); }
-    d = Math.max(d, Math.abs(L.l1 - L.l2) + 0.02);
-    const k = (L.l1 * L.l1 - L.l2 * L.l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L.l1 * L.l1 - k * k));
-    const p = _b.copy(pole).addScaledVector(dir, -pole.dot(dir));
-    if (p.lengthSq() < 1e-6) p.set(0, 0, 1);
-    p.normalize();
-    const E = _c.copy(S).addScaledVector(dir, k).addScaledVector(p, h);
-    const q1 = basis(_d.copy(E).sub(S), p, new THREE.Quaternion()).multiply(L.r1);
-    this.set(a, q1);
-    const q2 = basis(_d.copy(target).sub(E), p, new THREE.Quaternion()).multiply(L.r2);
-    this.place(b); this.set(b, q2);
+  private limb(parent: 'hips' | 'chest', up: string, lo: string, L1: number, L2: number, target: THREE.Vector3, pole: THREE.Vector3, sgn: number) {
+    const a = this.joint(t1, parent, up);
+    d.subVectors(target, a);
+    const dist = clamp(d.length(), Math.abs(L1 - L2) + 0.01, L1 + L2 - 0.002);
+    d.normalize();
+    pl.copy(pole).addScaledVector(d, -pole.dot(d));
+    if (pl.lengthSq() < 1e-6) pl.set(0, 0, 1);
+    pl.normalize();
+    const c = clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1), s = Math.sqrt(1 - c * c);
+    ud.copy(d).multiplyScalar(c).addScaledVector(pl, s);
+    el.copy(a).addScaledVector(ud, L1);
+    ld.copy(a).addScaledVector(d, dist).sub(el).normalize();
+    pl.multiplyScalar(sgn);
+    basis(uq, y.copy(ud).negate(), pl);
+    // hinge axis is shared, so the lower segment reuses the same X
+    X.set(1, 0, 0).applyQuaternion(uq);
+    Z.crossVectors(X, y.copy(ld).negate()).normalize();
+    lq.setFromRotationMatrix(M.makeBasis(X, y, Z));
+    this.b[up].quaternion.copy(q1.copy(this.quat[parent]).invert().multiply(uq));
+    this.b[lo].quaternion.copy(q1.copy(uq).invert().multiply(lq));
   }
 
   apply(p: Pose) {
-    const e = this.eul.bind(this), q = Q(), v = V(), T1 = V(), pole = V();
-    this.eul(p[O.hr], p[O.hr + 1], p[O.hr + 2], q);
-    this.pos.hips.set(this.rest.hips.x + p[O.hp], this.rest.hips.y + p[O.hp + 1], this.rest.hips.z + p[O.hp + 2]);
-    this.set('hips', q);
-    const hb = this.bones.hips;
-    if (!hb.userData.rest) hb.userData.rest = hb.position.clone();
-    const r = hb.userData.rest as THREE.Vector3;
-    hb.position.copy(_x.set(-p[O.hp], p[O.hp + 1], -p[O.hp + 2]).applyQuaternion(this.pr.get(hb)!.pi)).add(r);
-    const s = O.sp; this.fk('spine', e(p[s] * 0.25, p[s + 1] * 0.25, p[s + 2] * 0.25, q)); this.fk('chest', e(p[s] * 0.35, p[s + 1] * 0.35, p[s + 2] * 0.35, q)); this.fk('uchest', e(p[s] * 0.4, p[s + 1] * 0.4, p[s + 2] * 0.4, q));
-    const h = O.hd; this.fk('neck', e(p[h] * 0.4, p[h + 1] * 0.4, p[h + 2] * 0.4, q)); this.fk('head', e(p[h] * 0.6, p[h + 1] * 0.6, p[h + 2] * 0.6, q));
-    // legs
-    for (const [u, l, f, L, o] of [['ulL', 'llL', 'ftL', this.limbs.lL, O.fl], ['ulR', 'llR', 'ftR', this.limbs.lR, O.fr]] as const) {
-      this.place(u);
-      T1.set(this.rest[f].x + p[o], this.rest[f].y + p[o + 1], this.rest[f].z + p[o + 2]);
-      const yaw = p[o + 4] * RAD + p[O.hr + 1] * RAD * 0.35;
-      pole.set(Math.sin(yaw), 0.05, Math.cos(yaw));
-      this.solve(L, u, l, T1, pole);
-      this.place(f); this.set(f, e(p[o + 3], p[o + 4], 0, q));
+    const { b, D } = this;
+    const E = (o: number) => eul.set(p[o] * DEG, p[o + 1] * DEG, p[o + 2] * DEG);
+    b.hips.position.set(p[0], D.hip + p[1], p[2]);
+    b.hips.quaternion.setFromEuler(E(F.hipR));
+    b.spine.quaternion.setFromEuler(E(F.spine));
+    b.chest.quaternion.setFromEuler(E(F.chest));
+    b.neck.quaternion.setFromEuler(E(F.neck));
+    b.head.quaternion.setFromEuler(E(F.head));
+    this.pos.hips.copy(b.hips.position);
+    this.quat.hips.copy(b.hips.quaternion);
+    this.pos.spine.copy(b.spine.position).applyQuaternion(this.quat.hips).add(this.pos.hips);
+    this.quat.spine.copy(this.quat.hips).multiply(b.spine.quaternion);
+    this.pos.chest.copy(b.chest.position).applyQuaternion(this.quat.spine).add(this.pos.spine);
+    this.quat.chest.copy(this.quat.spine).multiply(b.chest.quaternion);
+
+    for (const s of [1, -1]) {
+      const n = s > 0 ? 'L' : 'R', o = s > 0 ? F.fl : F.fr, k = s > 0 ? F.kl : F.kr;
+      hq.setFromEuler(eul.set(p[o + 3] * DEG, p[o + 4] * DEG, 0));
+      t2.set(0, D.ank, 0).applyQuaternion(hq).add(el.set(p[o], p[o + 1], p[o + 2]));
+      ax.set(p[k], p[k + 1], p[k + 2]).normalize();
+      this.limb('hips', `th${n}`, `sh${n}`, D.th, D.sh, t2, ax, 1);
+      b[`ft${n}`].quaternion.copy(q1.copy(lq).invert().multiply(hq));
     }
-    // weapon axis
-    const A = V().set(p[O.w + 3], p[O.w + 4], p[O.w + 5]).normalize();
-    const grip = V().set(p[O.w], p[O.w + 1], p[O.w + 2]);
-    let handed = false;
-    for (const [sh, u, l, hn, L, o, pl, sd] of [['shL', 'uaL', 'laL', 'haL', this.limbs.aL, O.lh, O.le, 1], ['shR', 'uaR', 'laR', 'haR', this.limbs.aR, O.rh, O.re, -1]] as const) {
-      this.fk(sh, q.identity()); this.place(u);
-      const g = p[o + 3], free = v.set(p[o], p[o + 1], p[o + 2]).applyQuaternion(this.rot.uchest).add(this.pos.uchest);
-      const F = V(), Pn = V(), qh = Q();
-      if (g > 0.001) {
-        const gp = V().copy(grip).addScaledVector(A, p[o + 4]);
-        F.copy(gp).sub(this.pos[u]);
-        for (let it = 0; it < 2; it++) { F.addScaledVector(A, -F.dot(A)); if (F.lengthSq() < 1e-5) F.set(sd, 0, 0.2); F.normalize(); Pn.crossVectors(F, A).multiplyScalar(sd); T1.copy(gp).addScaledVector(F, -0.078).addScaledVector(Pn, -0.03); F.copy(T1).sub(this.pos[u]); }
-        F.addScaledVector(A, -F.dot(A)).normalize();
-        // rest frame of the hand: fingers = ±X, thumb = +Z
-        _x.copy(F); _z.copy(A); _y.crossVectors(_z, _x); qh.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
-        const rf = Q().setFromRotationMatrix(_m.makeBasis(_x.set(sd, 0, 0), _y.set(0, sd, 0), _z.set(0, 0, 1)));
-        qh.multiply(rf.invert());
-        T1.lerp(free, 1 - g);
-      } else T1.copy(free);
-      pole.set(p[pl], p[pl + 1], p[pl + 2]).applyQuaternion(this.rot.uchest);
-      this.solve(L, u, l, T1, pole);
-      this.place(hn);
-      const nat = Q().copy(this.rot[l]).multiply(this.eul(0, 0, -8 * sd, _q2));
-      this.set(hn, g > 0.001 ? nat.slerp(qh, g) : nat);
-      const palm = sd > 0 ? this.palmL : this.palmR;
-      palm.set(sd * 0.078, -0.03, 0).applyQuaternion(this.rot[hn]).add(this.pos[hn]);
-      if (g > 0.5 && (!handed || sd < 0)) { handed = true; this.weapon.position.copy(palm).addScaledVector(A, -p[o + 4]); }
-    }
-    if (!handed) this.weapon.position.copy(grip);
-    this.weapon.quaternion.setFromUnitVectors(_x.set(0, 1, 0), A).multiply(_q.setFromAxisAngle(_y.set(0, 1, 0), p[O.w + 6] * RAD));
-    for (const f of this.fingers) {
-      const c = f.side > 0 ? p[O.cu] : p[O.cu + 1];
-      if (f.thumb) { this.eul(0, f.side * c * (f.i === 1 ? 38 : 22), -f.side * c * (f.i === 1 ? 28 : 34), _q); }
-      else this.eul(0, 0, -f.side * c * (f.i === 1 ? 62 : f.i === 2 ? 92 : 58), _q);
-      this.write(f.b, _q);
-    }
-  }
 
-  /** target expression; blended over a few drawings */
-  setFace(f: Record<string, number>, instant = false) { this.faceT = f; if (instant) this.face = { ...f }; }
+    // weapon shaft: local +Y points along azimuth/elevation
+    const w = F.w, az = p[w + 3] * DEG, ev = p[w + 4] * DEG;
+    this.weapon.position.set(p[w], p[w + 1], p[w + 2]);
+    this.weapon.quaternion.setFromEuler(eul.set(Math.PI / 2 - ev, az, 0)).multiply(q1.setFromAxisAngle(y.set(0, 1, 0), p[w + 5] * DEG));
+    const axis = V().set(0, 1, 0).applyQuaternion(this.weapon.quaternion);
 
-  update(dt: number, sunOverride?: number) {
-    this.anim.update(dt);
-    let draw = true;
-    if (this.drawings > 0) { this.hold += dt; if (this.hold < 1 / this.drawings) draw = false; else this.hold %= 1 / this.drawings; }
-    if (draw) this.apply(this.anim.cur);
-    // face
-    this.blinkT -= dt; if (this.blinkT < -0.12) this.blinkT = 1.6 + Math.random() * 3;
-    const keys = new Set([...Object.keys(this.face), ...Object.keys(this.faceT)]);
-    const k = 1 - Math.exp(-dt * 22);
-    for (const n of keys) { this.face[n] = (this.face[n] ?? 0) + ((this.faceT[n] ?? 0) - (this.face[n] ?? 0)) * k; }
-    const blink = this.autoBlink && this.blinkT < 0 && !(this.faceT.EYE_Joy || this.faceT.EYE_Close) ? 1 : 0;
-    for (const m of this.faces) { const d = m.morphTargetDictionary!, inf = m.morphTargetInfluences!; for (const n in d) inf[d[n]] = n === 'EYE_Close' ? Math.max(blink, this.face[n] ?? 0) : (this.face[n] ?? 0) * (n.startsWith('EYE_') && blink ? 0 : 1); }
-    this.root.updateMatrixWorld(true);
-    this.simulate(dt);
-    const sun = sunOverride ?? sunAt(this.root.position);
-    for (const m of this.mats) { const u = m.uniforms; u.uSunAmt.value += (sun - u.uSunAmt.value) * Math.min(1, dt * 14); (u.uPivot.value as THREE.Vector3).copy(this.root.position).setY(this.root.position.y + 1); }
-  }
-
-  private simulate(dt: number) {
-    if (dt <= 0) return;
-    const h = Math.min(dt, 1 / 30);
-    for (const s of this.springs) {
-      const par = s.bone.parent!; par.updateWorldMatrix(false, false);
-      const pq = par.getWorldQuaternion(_q), p = s.bone.getWorldPosition(_a);
-      const restDir = _b.copy(s.axis).applyQuaternion(s.rest).applyQuaternion(pq);
-      if (s.cur.lengthSq() === 0 || s.cur.distanceToSquared(p) > 1) { s.cur.copy(p).addScaledVector(restDir, s.len); s.prev.copy(s.cur); }
-      const nx = _c.copy(s.cur).sub(s.prev).multiplyScalar(1 - s.drag).add(s.cur).addScaledVector(restDir, s.stiff * h).addScaledVector(_d.set(0, -1, 0), s.grav * h);
-      nx.sub(p).normalize();
-      // keep locks from folding inside out
-      const dot = nx.dot(restDir); if (dot < 0.72) nx.lerp(restDir, 0.55).normalize();
-      s.prev.copy(s.cur); s.cur.copy(p).addScaledVector(nx, s.len);
-      const local = nx.applyQuaternion(_q2.copy(pq).invert()).applyQuaternion(_q2.copy(s.rest).invert());
-      s.bone.quaternion.copy(s.rest).multiply(_q2.setFromUnitVectors(s.axis, local));
-      s.bone.updateMatrixWorld(true);
-    }
-  }
-
-  flash(color: THREE.ColorRepresentation, a: number) { const c = new THREE.Color(color); for (const m of this.mats) (m.uniforms.uFlash.value as THREE.Vector4).set(c.r, c.g, c.b, a); }
-  silhouette(a: number, rim?: THREE.ColorRepresentation) { for (const m of this.mats) { m.uniforms.uSil.value = a; if (rim) (m.uniforms.uRimCol.value as THREE.Color).set(rim); } }
-  uniform(name: string, v: number) { for (const m of this.mats) if (m.uniforms[name]) m.uniforms[name].value = v; }
-}
-
-/** Flowing headband tail: a verlet strip that always shows its face to the camera, like a drawn ribbon. */
-export class Ribbon {
-  readonly n = 9;
-  private p: THREE.Vector3[] = []; private o: THREE.Vector3[] = [];
-  mesh: THREE.Mesh; private ink: THREE.Mesh;
-  private geo = new THREE.BufferGeometry(); private geoInk = new THREE.BufferGeometry();
-  constructor(private len: number, private width: number, color: string, private phase: number) {
-    for (let i = 0; i < this.n; i++) { this.p.push(V()); this.o.push(V()); }
-    const ix: number[] = []; for (let i = 0; i < this.n - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    for (const g of [this.geo, this.geoInk]) { g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.n * 6), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.n * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.n * 4), 2)); g.setIndex(ix); }
-    this.mesh = new THREE.Mesh(this.geo, makeToon({ char: true, color, shade: '#8f5a86', side: THREE.DoubleSide, hatch: 0.6, rim: 0.5 }));
-    this.ink = new THREE.Mesh(this.geoInk, makeToon({ color: '#0D0A14', unlit: true, side: THREE.DoubleSide, zBias: -0.012 }));
-    this.mesh.frustumCulled = this.ink.frustumCulled = false; this.mesh.layers.enable(LAYER.DYNAMIC); this.mesh.add(this.ink);
-  }
-  reset(a: THREE.Vector3) { this.p.forEach((v, i) => { v.copy(a).y -= (i * this.len) / this.n; this.o[i].copy(v); }); }
-  update(anchor: THREE.Vector3, back: THREE.Vector3, dt: number, time: number, cam: THREE.Vector3, floor = 0.02) {
-    if (this.p[0].distanceToSquared(anchor) > 4) this.reset(anchor);
-    const h = Math.min(dt, 1 / 30), seg = this.len / (this.n - 1);
-    if (dt > 0) {
-      for (let i = 1; i < this.n; i++) {
-        const v = this.p[i], ov = this.o[i], k = i / this.n;
-        _a.copy(v).sub(ov).multiplyScalar(0.93); ov.copy(v); v.add(_a);
-        v.y -= 5.2 * h * h;
-        const f = Math.sin(time * 6.5 + this.phase - i * 0.75) * 1.9 * k + Math.sin(time * 2.3 + this.phase) * 0.8;
-        v.addScaledVector(back, h * h * (4.2 * (1 - k * 0.3))); v.x += f * h * h * 1.5; v.y += Math.cos(time * 5.1 + this.phase - i * 0.6) * 1.6 * k * h * h;
+    for (const s of [1, -1]) {
+      const L = s > 0, n = L ? 'L' : 'R', h = L ? F.hl : F.hr, e = L ? F.el : F.er, r = L ? F.hlR : F.hrR;
+      const g = clamp(p[L ? F.gl : F.gr]), pole = ax.set(p[e], p[e + 1], p[e + 2]).normalize();
+      const free = V().set(p[h], p[h + 1], p[h + 2]);
+      const grip = V().copy(this.weapon.position).addScaledVector(axis, p[F.gp + (L ? 0 : 1)]);
+      const target = V().lerpVectors(free, grip, g);
+      this.limb('chest', `ua${n}`, `fa${n}`, D.ua, D.fa, target, pole, -1);
+      hq.copy(lq).multiply(q2.setFromEuler(E(r)));
+      if (g > 0) {
+        // refine: seat the palm on the shaft, fingers continue the forearm direction
+        for (let it = 0; it < 2; it++) {
+          const fd = V().copy(ld).addScaledVector(axis, -ld.dot(axis)).normalize();
+          y.copy(fd).negate();
+          X.crossVectors(y, axis).normalize();
+          q2.setFromRotationMatrix(M.makeBasis(X, y, axis));
+          const off = V().set(-0.026 * s, -0.082, 0).applyQuaternion(q2);
+          target.lerpVectors(free, grip.clone().sub(off), g);
+          this.limb('chest', `ua${n}`, `fa${n}`, D.ua, D.fa, target, pole, -1);
+        }
+        hq.copy(lq).multiply(q1.setFromEuler(E(r))).slerp(q2, g);
       }
-      for (let it = 0; it < 5; it++) { this.p[0].copy(anchor); for (let i = 1; i < this.n; i++) { _a.copy(this.p[i]).sub(this.p[i - 1]); const l = _a.length() || 1e-4; const c = (l - seg) / l; if (i === 1) this.p[i].addScaledVector(_a, -c); else { this.p[i].addScaledVector(_a, -c * 0.5); this.p[i - 1].addScaledVector(_a, c * 0.5); } if (this.p[i].y < floor) this.p[i].y = floor; } }
+      b[`ha${n}`].quaternion.copy(q1.copy(lq).invert().multiply(hq));
+      const c = Math.max(p[L ? F.cl : F.cr], g * 1.0);
+      b[`f1${n}`].quaternion.setFromEuler(eul.set(0, 0, -s * c * 78 * DEG));
+      b[`f2${n}`].quaternion.setFromEuler(eul.set(0, 0, -s * c * 92 * DEG));
+      b[`tb${n}`].quaternion.setFromEuler(eul.set(c * 34 * DEG, 0, -s * c * 46 * DEG));
     }
-    this.p[0].copy(anchor);
-    const px = this.geo.attributes.position as THREE.BufferAttribute, pi = this.geoInk.attributes.position as THREE.BufferAttribute, nn = this.geo.attributes.normal as THREE.BufferAttribute;
-    const dist = cam.distanceTo(anchor), extra = 0.0016 * Math.min(dist, 9);
-    for (let i = 0; i < this.n; i++) {
-      const a = this.p[Math.max(0, i - 1)], b = this.p[Math.min(this.n - 1, i + 1)], t = i / (this.n - 1);
-      const dir = _a.copy(b).sub(a).normalize(), view = _b.copy(cam).sub(this.p[i]).normalize();
-      const side = _c.crossVectors(dir, view).normalize(); const w = this.width * (0.62 + 0.5 * t) * (0.86 + 0.14 * Math.sin(time * 4 + i));
-      const nrm = _d.crossVectors(side, dir).normalize(); const sway = Math.sin(time * 5 + this.phase - i * 0.9) * 0.55; nrm.addScaledVector(side, sway).normalize();
-      const tip = i === this.n - 1 ? 0.35 * this.width : 0;
-      px.setXYZ(i * 2, this.p[i].x + side.x * w + dir.x * tip, this.p[i].y + side.y * w + dir.y * tip, this.p[i].z + side.z * w + dir.z * tip); px.setXYZ(i * 2 + 1, this.p[i].x - side.x * w, this.p[i].y - side.y * w, this.p[i].z - side.z * w);
-      const wi = w + extra, te = i === this.n - 1 ? extra : 0;
-      pi.setXYZ(i * 2, this.p[i].x + side.x * wi + dir.x * (tip + te), this.p[i].y + side.y * wi + dir.y * (tip + te), this.p[i].z + side.z * wi + dir.z * (tip + te)); pi.setXYZ(i * 2 + 1, this.p[i].x - side.x * wi + dir.x * te, this.p[i].y - side.y * wi + dir.y * te, this.p[i].z - side.z * wi + dir.z * te);
-      nn.setXYZ(i * 2, nrm.x, nrm.y, nrm.z); nn.setXYZ(i * 2 + 1, nrm.x, nrm.y, nrm.z);
-    }
-    px.needsUpdate = pi.needsUpdate = nn.needsUpdate = true;
+    const cu = p[F.cu], cb = b.cuL;
+    cb.position.copy(this.rest.cuL).sub(this.rest.faL);
+    cb.position.y += cu * 0.05; cb.position.x -= cu * 0.1; cb.position.z += cu * 0.055;
+    cb.scale.setScalar(1 + cu * 0.45);
+    const q = p[F.sq];
+    this.root.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5);
   }
 }

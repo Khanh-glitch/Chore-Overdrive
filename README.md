@@ -1,25 +1,16 @@
-# Chore Overdrive
+# Mom’s Coming Home — Funny Original Fusion
 
-Game hành động dọn nhà 3D: dọn căn hộ trước khi mẹ về. Bản hợp nhất giữ Chủ Nhật Vô Tận, Classic và Daily, bổ sung Việc Mẹ giao, cuộc gọi tương tác và hai tuyệt chiêu đặc biệt.
+Nền: anime-action-game-design (1).zip, demo gốc. Không thay map, nhân vật, mẹ, mèo, cơ chế rác bay vào thùng, UI comic hay ba tuyệt chiêu 1–3. Các file hình học phòng, mẹ, mèo, rác, story, ult gốc và CSS được giữ nguyên. Hai shader gốc được sửa lỗi biên dịch vertex. Các phần mới sử dụng cùng renderer và ngôn ngữ đồ họa demo.
 
-## Chơi ngay
+- Chế độ Classic giữ thời gian và mục tiêu demo gốc; có thêm Mẹ gọi và các sự kiện bổ sung.
+- Endless và Daily: tiến trình ngày, ba lần Mẹ đếm, kiểm tra nhà, shop, xu, nâng cấp, boss/quái bổ sung. Daily không dùng perk vĩnh viễn.
+- Chảo chống dính, Sầu Riêng Phi Thiên, bánh mì, thẻ đổi bài, bó hoa.
+- Mẹ gọi: 3 lựa chọn, giới hạn 7 giây; Việc Mẹ Giao ngoài Classic.
+- 7 sự kiện phụ: có giao hàng, blackout, karaoke.
+- 4/5: Vạn Dép và Tổng Vệ Sinh Vũ Trụ; chung một lượt đặc biệt nhận khi hạ boss bụi. Các phím gốc vẫn giữ nguyên, chọn 1/2/3 rồi R để tung; Enter bỏ qua cinematic.
+- Giữ nguyên cảnh mẹ về của demo, không thay bằng những đoạn kết của phiên bản anime. Một số hệ thống donor không tương thích được điều chỉnh cho phù hợp demo (không có thanh HP người chơi).
 
-Tải [play/index.html](play/index.html), rồi mở bằng Chrome hoặc Edge có WebGL 2. Chơi offline, không cần máy chủ hay tài khoản.
-
-- **WASD** di chuyển, **J** quét, **K** lau, **Space** hoặc **Shift** lướt né.
-- **1** Hút Bụi, **2** Đại Hồng Thủy, **3** Rửa Bát: dùng nộ thường.
-- **4** Tổng Vệ Sinh Vũ Trụ hoặc **5** Vạn Dép: hạ trùm để nhận một lượt đặc biệt dùng chung.
-- **N/M** trả lời SMS; khi Mẹ gọi, chọn **1/2/3** hoặc bấm đáp án.
-- **E** tương tác, **Esc** tạm dừng và **Enter** bỏ qua đoạn phim khi có thể.
-
-## Sửa và build
-
-Dùng Node.js 22.12+ (hoặc 24) và npm.
-
-```sh
-npm ci
-npm run dev
-npm run build
-```
-
-Vite tạo bản tự chứa tại `dist/index.html`. `play/index.html` là bản offline đã kiểm, phát hành cùng mã nguồn.
+## Chạy
+Mở `dist/index.html` bằng trình duyệt Chrome/Edge hỗ trợ WebGL 2; file độc lập.
+Hoặc `npm ci`, `npm run dev`; `npm run build` tạo bản HTML tự chứa.
+Không cần node_modules trong ZIP. Lưu riêng, chưa push hay deploy.

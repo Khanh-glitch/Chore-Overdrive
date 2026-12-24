@@ -1,80 +1,48 @@
-/** Run upgrades: the roguelite deck, rarities and evolutions. */
+import type { Rng } from './core/math';
+import type { MessMod } from './world/mess';
 
-export type Rarity = 'common' | 'rare' | 'epic' | 'legend';
-export type UpId =
-  | 'gapao' | 'nuocrua' | 'dep' | 'choidai' | 'nuoctang' | 'tam' | 'soma' | 'namcham' | 'gang'
-  | 'boomerang' | 'quat' | 'robot' | 'vot' | 'xit' | 'bua' | 'long' | 'noicom' | 'banhmi' | 'lixi'
-  | 'caphe' | 'phatdat' | 'chimang' | 'hoiphuc' | 'netran' | 'maylockk' | 'tre' | 'hutxa'
-  | 'saurieng' | 'giam' | 'traCombo'
-  | 'thienloi' | 'vandep' | 'baoquanao' | 'songthan' | 'bao' | 'robotmk2';
-
-export interface UpDef { id: UpId; icon: string; rarity: Rarity; max: number; vi: [string, string]; en: [string, string]; req?: [UpId, UpId] }
-
-const U = (id: UpId, icon: string, rarity: Rarity, max: number, vi: [string, string], en: [string, string], req?: [UpId, UpId]): UpDef => ({ id, icon, rarity, max, vi, en, req });
-
-export const UPS: Record<UpId, UpDef> = Object.fromEntries([
-  U('gapao', '👕', 'common', 3, ['Gấp Áo Thần Tốc', 'Đánh trúng quần áo → áo gấp thành phi tiêu nảy liên tục'], ['Speed Folding', 'Hit laundry → it folds into a bouncing shuriken']),
-  U('nuocrua', '🫧', 'common', 3, ['Nước Rửa Chén Đậm Đặc', 'Đánh trúng nhiều món → bọt nổ lau vết bẩn; rửa bát nhanh hơn'], ['Concentrated Soap', 'Multi-hits burst into bubbles; faster dishes']),
-  U('dep', '🩴', 'common', 2, ['Dép Tổ Ong', 'Chạy nhanh hơn; lướt đập văng rác'], ['Honeycomb Slippers', 'Faster; dashing bashes trash']),
-  U('choidai', '📏', 'common', 3, ['Chổi Nối Cán', 'Tầm quét +18%'], ['Extended Handle', '+18% sweep range']),
-  U('nuoctang', '🥤', 'common', 3, ['Nước Tăng Lực Bò Húc', 'Tốc đánh +15%'], ['Energy Drink', '+15% attack speed']),
-  U('tam', '⏳', 'common', 3, ['Xin Mẹ Thêm 5 Phút', '+15 giây (và +3s mỗi ngày sau)'], ['Five More Minutes', '+15s now (+3s each later day)']),
-  U('soma', '😤', 'common', 2, ['Sợ Mẹ', 'Nộ khí +30%; gấp đôi khi sắp hết giờ'], ['Fear of Mum', '+30% gauge; more when time is low']),
-  U('namcham', '🧲', 'common', 2, ['Nam Châm Tủ Lạnh', 'Hút rác và vật phẩm về phía bạn'], ['Fridge Magnet', 'Pulls trash and pickups to you']),
-  U('gang', '🧤', 'common', 2, ['Găng Cao Su Bọc Thép', 'Đòn giáng +25% rộng, +sát thương trùm'], ['Armoured Gloves', 'Slam +25% radius and boss damage']),
-  U('boomerang', '🪃', 'rare', 3, ['Dép Hồi Chuyển', 'Tự ném dép bay vòng rồi quay về. Học từ Mẹ.'], ['Boomerang Slipper', 'Auto-throws a returning slipper. Learned from Mum.']),
-  U('quat', '🌀', 'rare', 3, ['Cánh Quạt Hộ Thân', 'Cánh quạt xoay quanh người chém sạch mọi thứ'], ['Fan Blade Orbit', 'Spinning blades orbit you']),
-  U('robot', '🤖', 'rare', 3, ['Robot Hút Bụi Giá Rẻ', 'Một em robot bò khắp nhà hút rác hộ'], ['Budget Roomba', 'A little bot vacuums trash for you']),
-  U('vot', '⚡', 'rare', 3, ['Điện Giật Vợt Muỗi', 'Đòn đánh phóng tia điện lan sang địch gần đó'], ['Bug Zapper', 'Hits arc lightning to nearby foes']),
-  U('xit', '🧴', 'rare', 3, ['Bình Xịt Côn Trùng', 'Định kỳ phun sương diệt côn trùng quanh mình'], ['Bug Spray', 'Periodic toxic mist around you']),
-  U('bua', '🛝', 'rare', 2, ['Vệt Xà Phòng', 'Lướt để lại vệt xà phòng lau sạch vết bẩn'], ['Soap Trail', 'Dashing leaves a cleaning trail']),
-  U('noicom', '🍚', 'rare', 2, ['Nón Nồi Cơm', 'Chặn 1 đòn mỗi 14/9 giây'], ['Rice-cooker Helmet', 'Blocks a hit every 14/9s']),
-  U('banhmi', '🥖', 'common', 3, ['Bánh Mì Thịt', '+1 tim tối đa và hồi 1 tim'], ['Banh Mi', '+1 max heart and heal 1']),
-  U('lixi', '🧧', 'common', 3, ['Xin Lì Xì', 'Xu nhận được +30%'], ['Lucky Envelope', '+30% coins']),
-  U('caphe', '☕', 'rare', 2, ['Cà Phê Sữa Đá', 'Tốc chạy & đánh +12%. Tim đập thình thịch'], ['Iced Milk Coffee', '+12% move & attack speed']),
-  U('phatdat', '📈', 'rare', 2, ['Sổ Đỏ Công Lao', 'Điểm +25%'], ['Ledger of Merit', '+25% score']),
-  U('chimang', '🎯', 'epic', 2, ['Mắt Thần Soi Bẩn', '15% chí mạng: sát thương x3 + rung màn hình'], ['Dirt-Seeing Eye', '15% crit: triple damage']),
-  U('hoiphuc', '🍲', 'rare', 2, ['Mì Tôm Hai Trứng', 'Hồi 1 tim sau mỗi 45/30 giây'], ['Noodles with 2 Eggs', 'Heal 1 heart every 45/30s']),
-  U('netran', '🕺', 'rare', 2, ['Bước Chân Vũ Công', '+1 lượt lướt'], ['Dancer Steps', '+1 dash charge']),
-  U('maylockk', '🌬️', 'rare', 2, ['Máy Lọc Không Khí', 'Kẻ địch chậm đi 18%'], ['Air Purifier', 'Enemies 18% slower']),
-  U('tre', '📞', 'epic', 2, ['Gọi Mẹ Tám Với Dì Ba', 'Thời gian trôi chậm hơn 8%'], ['Auntie Phone Call', 'Time flows 8% slower']),
-  U('hutxa', '🌪️', 'epic', 1, ['Xoáy Lông Gà', 'Đòn giáng tạo lốc xoáy lang thang'], ['Feather Tornado', 'Slams spawn a wandering tornado']),
-  U('long', '🪶', 'epic', 1, ['Lông Gà Hộ Mệnh', 'Chặn mất combo khi bị đánh trúng'], ['Lucky Feather', 'Getting hit no longer breaks combo']),
-  U('saurieng', '🍈', 'epic', 3, ['Sầu Riêng Gửi Quê', 'Dọn đủ 34 / 25 / 17 món để sầu riêng rơi xuống. Quét quả để phóng nổ.'], ['Durian Delivery', 'Clean 34 / 25 / 17 items to drop a durian. Bat it to make it burst.']),
-  U('giam', '🍶', 'common', 2, ['Giấm Đậm Đặc', 'Mỗi cấp mở rộng cây lau 40% và gây thêm một sát thương khi lướt lau.'], ['Pure Vinegar', '+40% mop reach and +1 mop damage per level.']),
-  U('traCombo', '🧊', 'common', 2, ['Trà Đá Vỉa Hè', 'Mỗi cấp giữ combo thêm 45%. Không thay vật phẩm Trà Đá.'], ['Street-side Iced Tea', 'Combo lasts 45% longer per level. Separate from the tea pickup.']),
-  U('thienloi', '🌩️', 'legend', 1, ['CHỔI THIÊN LÔI', 'TIẾN HOÁ: mỗi cú quét giáng sét xuống kẻ địch'], ['THUNDER BROOM', 'EVOLVED: every swing calls lightning'], ['choidai', 'vot']),
-  U('vandep', '🩴', 'legend', 1, ['VẠN DÉP QUY TÔNG', 'TIẾN HOÁ: ném 7 chiếc dép toả mọi hướng'], ['TEN THOUSAND SLIPPERS', 'EVOLVED: 7 slippers in all directions'], ['boomerang', 'dep']),
-  U('baoquanao', '🌀', 'legend', 1, ['BÃO QUẦN ÁO', 'TIẾN HOÁ: tự động tung bão áo gấp mỗi 5 giây'], ['LAUNDRY STORM', 'EVOLVED: a folded-shirt storm every 5s'], ['gapao', 'namcham']),
-  U('songthan', '🌊', 'legend', 1, ['SÓNG THẦN XÀ PHÒNG', 'TIẾN HOÁ: sóng lau sạch vết bẩn quanh bạn mỗi 6 giây'], ['SOAP TSUNAMI', 'EVOLVED: a cleaning wave every 6s'], ['nuocrua', 'bua']),
-  U('bao', '🌬️', 'legend', 1, ['QUẠT TRẦN THỊNH NỘ', 'TIẾN HOÁ: 8 cánh quạt, quỹ đạo khổng lồ'], ['CEILING FAN WRATH', 'EVOLVED: 8 blades, giant orbit'], ['quat', 'nuoctang']),
-  U('robotmk2', '🦾', 'legend', 1, ['ĐẠI ĐỘI ROBOT', 'TIẾN HOÁ: 3 robot, hút cả vết bẩn'], ['ROBO SQUAD', 'EVOLVED: 3 bots that also mop'], ['robot', 'xit']),
-].map((u) => [u.id, u])) as Record<UpId, UpDef>;
-
-export const RARITY: Record<Rarity, { w: number; color: string; vi: string; en: string }> = {
-  common: { w: 62, color: '#8fd0e6', vi: 'Thường', en: 'Common' },
-  rare: { w: 29, color: '#b58cff', vi: 'Hiếm', en: 'Rare' },
-  epic: { w: 9, color: '#ff7a2a', vi: 'Sử Thi', en: 'Epic' },
-  legend: { w: 0, color: '#ffc928', vi: 'Tiến Hoá', en: 'Evolution' },
+export type Elem = 'gio' | 'nuoc' | 'bot';
+export const ELEM: Record<Elem, { name: string; col: string }> = {
+  gio: { name: 'Gió', col: '#1f9c8f' },
+  nuoc: { name: 'Nước', col: '#2673d9' },
+  bot: { name: 'Bọt', col: '#d9861a' },
 };
 
-export type Owned = Partial<Record<UpId, number>>;
-
-export function evolutions(owned: Owned): UpId[] {
-  return Object.values(UPS).filter((u) => u.req && !owned[u.id] && u.req.every((r) => (owned[r] ?? 0) >= 1 && (owned[r] ?? 0) >= Math.min(2, UPS[r].max))).map((u) => u.id);
+export interface Stats {
+  speed: number; range: number; rage: number; dash: number; scoop: boolean; blade: boolean; fold: boolean; crit: boolean; wash: number; cursed: boolean; rug: boolean; ally: boolean;
 }
+export const baseStats = (): Stats => ({ speed: 1, range: 1, rage: 1, dash: 1, scoop: false, blade: false, fold: false, crit: false, wash: 1, cursed: false, rug: false, ally: false });
 
-/** draw `n` distinct cards. Ready evolutions are guaranteed a slot. */
-export function rollChoices(owned: Owned, n: number, luck: number, rnd: () => number): UpId[] {
-  const out: UpId[] = [];
-  const evo = evolutions(owned);
-  if (evo.length) out.push(evo[Math.floor(rnd() * evo.length)]);
-  const pool = Object.values(UPS).filter((u) => !u.req && (owned[u.id] ?? 0) < u.max);
-  while (out.length < n && pool.length) {
-    const weights = pool.map((u) => RARITY[u.rarity].w * (u.rarity === 'common' ? 1 : 1 + luck * 0.35) * ((owned[u.id] ?? 0) > 0 ? 1.35 : 1));
-    let r = rnd() * weights.reduce((a, b) => a + b, 0), i = 0;
-    for (; i < pool.length - 1; i++) { r -= weights[i]; if (r <= 0) break; }
-    out.push(pool.splice(i, 1)[0].id);
-  }
-  return out;
-}
+export interface Upgrade { id: string; name: string; desc: string; el: Elem; curse?: boolean; time?: number; hide?: number; apply?: (s: Stats) => void }
+
+export const UPGRADES: Upgrade[] = [
+  { id: 'gap', name: 'Bản Năng Gấp Áo', desc: 'Quét trúng quần áo là nổ sóng gió, cuốn sạch rác xung quanh 2 mét.', el: 'gio', apply: (s) => (s.fold = true) },
+  { id: 'choi', name: 'Chổi Đót Gia Truyền', desc: 'Tầm quét rộng thêm 40%. Bà ngoại từng dọn đình làng bằng cây này.', el: 'gio', apply: (s) => (s.range *= 1.4) },
+  { id: 'khan', name: 'Khăn Rằn Cuồng Phong', desc: 'Đòn thứ ba phóng ra lưỡi gió bay xuyên căn phòng.', el: 'gio', apply: (s) => (s.blade = true) },
+  { id: 'luot', name: 'Lướt Sàn Thần Tốc', desc: 'Lướt xa hơn 45% và cuốn luôn cả rác trên đường đi.', el: 'nuoc', apply: (s) => { s.dash *= 1.45; s.scoop = true; } },
+  { id: 'trada', name: 'Trà Đá Vỉa Hè', desc: 'Nộ tích nhanh hơn 40%.', el: 'nuoc', apply: (s) => (s.rage *= 1.4) },
+  { id: 'meo', name: 'Mèo Phe Ta', desc: 'Con mèo đổi phe: thôi phá, chuyển sang săn bụi giúp bạn.', el: 'nuoc', apply: (s) => (s.ally = true) },
+  { id: 'chen', name: 'Nước Rửa Chén Cấp S', desc: 'Rửa nhanh gấp ba. Chén tự biết xếp hàng.', el: 'bot', apply: (s) => (s.wash *= 3) },
+  { id: 'gang', name: 'Găng Tay Phặt', desc: 'Đòn thứ ba luôn chí mạng, đập trúng ít hay nhiều đều nổ.', el: 'bot', apply: (s) => (s.crit = true) },
+  { id: 'cau', name: 'Mẹ Ơi Mua Hộ Bó Rau', desc: 'Câu giờ hợp pháp: thêm 20 giây.', el: 'bot', time: 20 },
+  { id: 'tham', name: 'Giấu Dưới Thảm', desc: '12 món rác biến mất ngay. Mẹ có 1/3 khả năng lật thảm.', el: 'gio', curse: true, hide: 12, apply: (s) => (s.rug = true) },
+  { id: 'dep', name: 'Dép Tổ Ong Của Mẹ', desc: 'Tốc độ x2. Làm vỡ một cái chén là thua ngay.', el: 'bot', curse: true, apply: (s) => { s.speed *= 2; s.cursed = true; } },
+];
+
+export const draw3 = (r: Rng, have: string[]) => {
+  const pool = r.shuffle(UPGRADES.filter((u) => !have.includes(u.id)));
+  const safe = pool.filter((u) => !u.curse), curse = pool.filter((u) => u.curse);
+  const o = safe.slice(0, 3);
+  if (curse.length && r.next() < 0.62) o[r.int(0, o.length - 1)] = curse[0];
+  return o;
+};
+
+/** Each run rolls one situation, so the flat never starts the same way twice. */
+export interface Situation { name: string; desc: string; mod: MessMod; time: number; rage: number; cat: number }
+export const SITUATIONS: Situation[] = [
+  { name: 'Sáng Chủ Nhật', desc: 'Bừa bộn tiêu chuẩn.', mod: { litter: 1, stain: 1, bunny: 1, dish: 1 }, time: 180, rage: 1, cat: 1 },
+  { name: 'Tối Qua Liên Hoan', desc: 'Vỏ lon khắp nơi, nước ngọt đổ đầy sàn.', mod: { litter: 1.15, stain: 1.4, bunny: 0.6, dish: 1, cans: true }, time: 180, rage: 1.1, cat: 1 },
+  { name: 'Ba Tuần Chưa Hút Bụi', desc: 'Bụi đã thành lập chính quyền riêng.', mod: { litter: 0.85, stain: 0.8, bunny: 2, dish: 1 }, time: 180, rage: 1.05, cat: 1 },
+  { name: 'Mèo Đang Tăng Động', desc: 'Con mèo chạy nhiều gấp đôi.', mod: { litter: 0.9, stain: 0.9, bunny: 1, dish: 1 }, time: 180, rage: 1.1, cat: 2 },
+  { name: 'Mẹ Đi Xe Ôm', desc: 'Mẹ về sớm 20 giây, nhưng Nộ tích nhanh hơn 35%.', mod: { litter: 1, stain: 1, bunny: 1, dish: 1 }, time: 160, rage: 1.35, cat: 1 },
+];
