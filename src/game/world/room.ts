@@ -190,6 +190,10 @@ function furniture() {
 export class Room {
   group = new THREE.Group();
   floor: THREE.Mesh;
+  private wallMesh: THREE.Mesh;
+  private skyMesh: THREE.Mesh;
+  private roofCutaway = false;
+  private skyForward = new THREE.Vector3();
   floorMat: THREE.ShaderMaterial;
   rug: THREE.Group;
   bin: THREE.Group;
@@ -204,12 +208,42 @@ export class Room {
   private binSq = 0;
   private motes: THREE.Points;
 
+  /** Roof is the final 1×1 quad in walls(). A temporary cinematic cutaway
+   * omits just those two triangles, leaving every wall/furniture unchanged. */
+  setCeilingVisible(visible: boolean) {
+    const geo = this.wallMesh.geometry;
+    geo.setDrawRange(0, visible ? Infinity : (geo.index?.count ?? 6)-6);
+    this.roofCutaway = !visible;
+    if (visible) {
+      // Exact original city billboard transform, restored on whiteout/reset.
+      this.skyMesh.position.set(-3, 0.4, -19);
+      this.skyMesh.rotation.set(0, 0, 0);
+      this.skyMesh.scale.set(1, 1, 1);
+    }
+  }
+
+  /** Reframe only the same original sky billboard while the roof is hidden.
+   * Camera-facing, aspect-preserving overscan covers the entire cine frustum,
+   * even when the shot aims diagonally left instead of at the back wall. */
+  frameCinematicSky(camera: THREE.PerspectiveCamera) {
+    if (!this.roofCutaway) return;
+    const distance = 34;
+    camera.getWorldDirection(this.skyForward);
+    this.skyMesh.position.copy(camera.position).addScaledVector(this.skyForward, distance);
+    this.skyMesh.lookAt(camera.position);
+    const height = 2 * distance * Math.tan(camera.fov * Math.PI / 360);
+    const scale = 1.35 * Math.max(height / 25.9, height * camera.aspect / 46);
+    this.skyMesh.scale.setScalar(scale);
+    this.skyMesh.updateMatrixWorld();
+  }
+
   constructor(scene: THREE.Scene) {
     const g = this.group, at = atlas();
     scene.add(g);
     const line = lineMat({ px: 1.75, mix: 0.92, inkWhite: true, ref: 8 });
 
     const wt = wallTexture(), w = new THREE.Mesh(build(walls()), envMat(wt));
+    this.wallMesh = w;
     g.add(caster(w, LAYER_STATIC));
 
     this.floorMat = envMat(woodTexture(), { floor: true });
@@ -234,6 +268,7 @@ export class Room {
 
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(46, 25.9), flatMat({ map: img(cityUrl), k: 1.12, inkV: 1 }));
     sky.position.set(-3, 0.4, -19);
+    this.skyMesh = sky;
     g.add(sky);
 
     this.screen = flatMat({ map: at, col: 0xffffff, k: 1.05, inkV: 1 });

@@ -328,7 +328,11 @@ export class Hero {
     this.prop('broom');
   }
 
-  prop(n: PropName) { for (const k in this.props) this.props[k].visible = k === n; }
+  prop(n: PropName) { for (const k in this.props) this.props[k].visible = k === n; this.props.broom.scale.setScalar(1); }
+  /** Special cinematics may grow the actual rig-attached broom. Grip positions
+   * remain on the same shaft axis, and any ordinary prop change resets it. */
+  broomScale(scale: number) { const width=Math.sqrt(scale); this.props.broom.scale.set(width,scale,width); }
+  cloneBroom() { const b = this.props.broom.clone(false); for (const o of this.props.broom.children.slice(0, 2)) { const c = o.clone(true); c.visible=true; b.add(c); } b.visible = true; b.scale.setScalar(1); return b; }
   setFace(n: string) { if (n !== this.faceName && this.faces[n]) { this.faceName = n; this.head.uniforms.uFace.value = this.faces[n]; } }
   show(v: boolean) { this.group.visible = v; }
   setAura(k: number, c?: [number, number, number]) { this.outA.visible = k > 0.01; this.aura.uniforms.uK.value = k; if (c) this.aura.uniforms.uC.value.set(...c); }

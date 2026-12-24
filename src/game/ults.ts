@@ -127,19 +127,19 @@ export function floodUlt(g: Game) {
   rig.move(t, 1.7, 2.45, { p: [3.5, 0.75, 2.75], l: [-3.4, 1.25, -0.4], f: 44, r: 0.05 }, { p: [3.1, 0.7, 2.6], l: [-3.4, 1.55, -0.4], f: 47, r: 0.02 }, ease.io2);
   t.span(1.7, 2.45, (k) => { ufx.waveH = ease.outBack(k) * 0.98; ufx.waveX = lerp(-7.2, -4.6, k); loop.set(0.45 + k * 0.3); rig.shake(0.25 + 0.35 * k); });
   // surf
-  t.at(2.45, () => { h.board.visible = true; h.key(FD, 0.01); h.setFace('shout'); h.update(0.02); g.darkTo = 0; });
+  t.at(2.45, () => { g.room.setCeilingVisible(false); h.board.visible = true; h.key(FD, 0.01); h.setFace('shout'); h.update(0.02); g.darkTo = 0; });
   t.span(2.45, 4.35, (k, T) => {
     ufx.waveX = lerp(-4.6, 4.4, ease.io2(k)); loop.set(0.75 + 0.25 * k); const [x, y, z] = ufx.crest(0.55, G.uTime.value), bob = Math.sin(T * 7) * 0.05;
     h.pos.set(x, y + bob, z); h.yaw = Math.sin(T * 5) * 0.09; h.board.position.set(x, y + bob - 0.045, z); h.board.rotation.set(0.05 + Math.sin(T * 7) * 0.05, Math.PI / 2 + h.yaw, 0.16 + Math.sin(T * 6) * 0.06); h.wind.set(-22, 5, 2);
     const n = mess.floodTo(ufx.waveX + 0.95); if (n) snd.squeak(); g.floorState(0.8 * k, 1, ufx.waveX + 0.6);
-    for (let i = 0; i < 3; i++) { const c = ufx.crest(rand(-3.8, 3.5), G.uTime.value); fx.puffs.emit({ x: c[0] + 0.55, y: c[1] - 0.12, z: c[2] }, { n: 1, size: 0.2, spread: 0.1, vel: 0.4, up: -0.4, g: -3, life: 0.42, pal: PAL.foam, dir: { x: 3.2, y: 0, z: 0 } }); }
+    for (let i = 0; i < 2; i++) { const z = i === 0 ? rand(-3.75, -0.65) : rand(1.75, 3.5); const c = ufx.crest(z, G.uTime.value); fx.puffs.emit({ x: c[0] + 0.55, y: c[1] - 0.12, z: c[2] }, { n: 1, size: 0.14, spread: 0.1, vel: 0.4, up: -0.4, g: -3, life: 0.42, pal: PAL.foam, dir: { x: 3.2, y: 0, z: 0 } }); }
     if (Math.random() < 0.7) fx.bubbles({ x: ufx.waveX + 1.4, y: rand(0.2, 2.3), z: rand(-3, 3.2) }, 2, 0.4, rand(0.05, 0.12)); rig.shake(0.3);
   });
-  t.span(2.45, 3.4, (k) => rig.shot({ p: [ufx.waveX + lerp(4.3, 3.7, k), 0.38, 2.55], l: [ufx.waveX + 0.7, 1.72, 0.3], f: 56, r: lerp(-0.1, -0.03, k) }));
-  t.span(3.4, 4.35, (k) => { rig.shot({ p: [ufx.waveX + lerp(2.9, 2.3, k), lerp(2.0, 1.35, k), 3.15], l: [ufx.waveX + 0.62, lerp(2.35, 2.15, k), 0.4], f: lerp(46, 52, k), r: lerp(0.08, 0.16, k) }); g.spdTo = 0.45; });
+  t.span(2.45, 3.4, (k) => rig.shot({ p: [ufx.waveX + lerp(4.3, 3.7, k), lerp(3.0, 2.7, k), 3.15], l: [ufx.waveX + 0.7, lerp(2.65, 2.75, k), 0.3], f: 60, r: lerp(-0.1, -0.03, k) }));
+  t.span(3.4, 4.35, (k) => { rig.shot({ p: [ufx.waveX + lerp(2.9, 2.3, k), lerp(2.75, 2.5, k), 3.15], l: [ufx.waveX + 0.62, lerp(2.75, 2.6, k), 0.4], f: lerp(52, 55, k), r: lerp(0.08, 0.16, k) }); g.spdTo = 0.45; });
   // whiteout
   t.span(4.1, 4.42, (k) => { g.flash(ease.in2(k), 0.01, [1, 1, 1]); });
-  t.at(4.42, () => { loop.stop(0.02); snd.hush(0.75); g.spdTo = 0; ufx.wave.visible = ufx.flood.visible = false; h.board.visible = false; mess.floodTo(99); g.floorState(0.8, 0, 99); fx.clear(); h.pos.set(-0.9, 0, 0.5); h.yaw = 0.25; h.key(FE, 0.01); h.setFace('shut'); h.wind.set(0, 0, 0); h.update(0.02); rig.shot({ p: [0.5, 0.16, 3.0], l: [-0.75, 0.82, 0.3], f: 42, r: -0.05 }); });
+  t.at(4.42, () => { g.room.setCeilingVisible(true); loop.stop(0.02); snd.hush(0.75); g.spdTo = 0; ufx.wave.visible = ufx.flood.visible = false; h.board.visible = false; mess.floodTo(99); g.floorState(0.8, 0, 99); fx.clear(); h.pos.set(-0.9, 0, 0.5); h.yaw = 0.25; h.key(FE, 0.01); h.setFace('shut'); h.wind.set(0, 0, 0); h.update(0.02); rig.shot({ p: [0.5, 0.16, 3.0], l: [-0.75, 0.82, 0.3], f: 42, r: -0.05 }); });
   t.span(4.42, 5.24, () => g.flash(1, 0.01, [1, 1, 1]));
   t.at(4.56, () => { ufx.big('KÉT...', 0.3, 0.62, -0.18, 0.12, { fill: '#0d0a14', edge: '#0d0a14', ink: '#0d0a14', jitter: 0.4 }); snd.squeak(true); });
   // SÁNG!

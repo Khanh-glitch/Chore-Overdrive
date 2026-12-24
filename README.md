@@ -14,3 +14,8 @@ Nền: anime-action-game-design (1).zip, demo gốc. Không thay map, nhân vậ
 Mở `dist/index.html` bằng trình duyệt Chrome/Edge hỗ trợ WebGL 2; file độc lập.
 Hoặc `npm ci`, `npm run dev`; `npm run build` tạo bản HTML tự chứa.
 Không cần node_modules trong ZIP. Lưu riêng, chưa push hay deploy.
+
+## Hotfix 24/12
+- Đầy Nộ: giữ HUD, âm thanh và hiệu ứng báo đầy; bỏ lớp aura xanh đen bất thường.
+- Vũ Trụ: hai tay giữ chổi gốc; cú quét đi xuyên căn hộ, đẩy rác bay vào thùng; phục hồi vật phẩm đang trang bị.
+- Hồng Thủy: camera lướt rõ người chơi, giảm che khuất bởi bọt và mở mái tạm trong cinematic, phục hồi ngay khi kết thúc/bỏ qua.

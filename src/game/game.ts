@@ -395,6 +395,7 @@ export class Game {
   }
   /** Reset everything a cinematic may have touched. */
   clean() {
+    this.room.setCeilingVisible(true); // restore any cinematic-only roof cutaway
     const { hero: h, pipe, ufx } = this, u = pipe.u;
     this.barTo = 0; this.spdTo = 0; this.darkTo = 0; G.uDark.value = 0; u.uRad.value = 0; u.uFade.value = 0; u.uSat.value = 1.12; u.uSpd.value = 0; u.uSpdC.value.set(0.5, 0.5); u.uSpdCol.value.set(1, 0.98, 0.94);
     pipe.panels = null; u.uPan.value.set(0, 0, 0); ufx.reset(); this.rig.hand = 0.35; this.vfx.puffs.attract = null; this.mess.orbit = null;
@@ -645,7 +646,9 @@ export class Game {
       this.vfx.sparks.emit({ x: h.pos.x, y: 0.8, z: h.pos.z }, { n: 16, k: SP.streak, size: 0.05, vel: 3, up: 5, life: 0.5, c: [1.3, 1, 0.35] });
     }
     this.wasReady = ready;
-    h.setAura(damp(h.aura.uniforms.uK.value, ready ? 1 : 0, 9, dt), [1, 0.76, 0.18]);
+    // Preserve the original playable look: one-shot NỘ ring/sparks and the HUD are sufficient.
+    // Its dormant additive hull saturates the toon post-process and flashes cyan/black.
+    h.setAura(0);
 
     if (this.pickQ > 0) { this.pickQ -= dt; if (this.pickQ <= 0) { this.openPick(); if (this.hud.s.phase !== 'play') return; } }
     this.enemyTick(dt);this.checkZones();
@@ -681,6 +684,7 @@ export class Game {
   render() {
     if (this.hud.s.phase === 'load') return;
     this.extraEvents?.visual();
+    this.room.frameCinematicSky(this.rig.cam);
     this.pipe.render(this.scene, this.rig.cam, this.room.floorMat.uniforms.uGloss.value, [this.room.floor]);
   }
 }
