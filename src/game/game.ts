@@ -858,7 +858,7 @@ export class Game {
     this.save.bank += banked;
     run.coins = 0;
     if (run.mode === 'daily') this.save.daily[run.dayKey] = Math.max(this.save.daily[run.dayKey] ?? 0, run.daysWon);
-    this.save.run = null;
+    if (run.mode === 'week') this.save.run = null;
     if (win) {
       this.save.total.wins++;
       this.ach('sunday');
@@ -902,7 +902,7 @@ export class Game {
 
   abandon() {
     const run = this.run;
-    if (run) { this.save.bank += Math.round(run.coins * 0.35); this.save.run = null; persist(this.save); }
+    if (run) { this.save.bank += Math.round(run.coins * 0.35); if (run.mode === 'week') this.save.run = null; persist(this.save); }
     this.set({ paused: false }); this.snd.suspend(false);
     this.toTitle();
   }
