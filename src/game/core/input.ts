@@ -1,10 +1,10 @@
-export type Btn = 'atk' | 'dash' | 'ult' | 'next' | 'u1' | 'u2' | 'u3' | 'u4' | 'u5' | 'pause' | 'ok' | 'mono' | 'early' | 'pet' | 'left' | 'right';
+export type Btn = 'jump' | 'atk' | 'dash' | 'ult' | 'next' | 'u1' | 'u2' | 'u3' | 'u4' | 'u5' | 'pause' | 'ok' | 'mono' | 'early' | 'pet' | 'left' | 'right';
 
 const KEYS: Record<string, Btn> = {
-  KeyJ: 'atk', KeyK: 'dash', Space: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyR: 'ult', KeyL: 'ult', KeyQ: 'next', Tab: 'next',
+  KeyC: 'jump', KeyJ: 'atk', KeyK: 'dash', Space: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyR: 'ult', KeyL: 'ult', KeyQ: 'next', Tab: 'next',
   Digit1: 'u1', Digit2: 'u2', Digit3: 'u3', Digit4:'u4', Digit5:'u5', Escape: 'pause', KeyP: 'pause', Enter: 'ok', KeyV: 'mono', KeyE: 'early', KeyF: 'pet',
 };
-const PAD: [number, Btn][] = [[2, 'atk'], [0, 'dash'], [1, 'ult'], [3, 'next'], [9, 'pause']];
+const PAD: [number, Btn][] = [[4,'jump'],[2, 'atk'], [0, 'dash'], [1, 'ult'], [3, 'next'], [9, 'pause']];
 
 /** Keyboard + mouse + touch + gamepad with a short press buffer. */
 export class Input {

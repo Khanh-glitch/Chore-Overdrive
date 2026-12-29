@@ -366,13 +366,48 @@ export function tileTexture() {
   return tex(c, true);
 }
 
-export function wallTexture() {
+export function wallTexture(base = '#f3e2c2', light = '255,240,210', dark = '222,196,160') {
   const S = 512, [c, g] = canvas(S, S), r = new Rng(5);
-  g.fillStyle = '#f3e2c2'; g.fillRect(0, 0, S, S);
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
   for (let k = 0; k < 60; k++) {
-    g.fillStyle = `rgba(${r.next() > 0.5 ? '255,240,210' : '222,196,160'},.07)`;
+    g.fillStyle = `rgba(${r.next() > 0.5 ? light : dark},.07)`;
     g.save(); g.translate(r.range(0, S), r.range(0, S)); g.rotate(-0.5); g.fillRect(-90, -16, r.range(90, 260), r.range(12, 40)); g.restore();
   }
+  return tex(c, true);
+}
+
+/** Gạch bông: the floor of every grandparent. */
+export function gachTexture() {
+  const S = 1024, [c, g] = canvas(S, S), n = 4, p = S / n, r = new Rng(13);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = r.range(-5, 5);
+    g.save(); g.translate(i * p + p / 2, j * p + p / 2); g.beginPath(); g.rect(-p / 2, -p / 2, p, p); g.clip();
+    g.fillStyle = `rgb(${234 + v},${216 + v},${182 + v})`; g.fillRect(-p / 2, -p / 2, p, p);
+    for (let q = 0; q < 4; q++) { g.save(); g.rotate((q * Math.PI) / 2); for (const [R, col] of [[0.4, '#3a8a84'], [0.31, '#ead8b6'], [0.21, '#d98a3a'], [0.1, '#ead8b6']] as const) { g.fillStyle = col; g.beginPath(); g.arc(p / 2, p / 2, R * p, 0, TAU); g.fill(); } g.restore(); }
+    for (let q = 0; q < 8; q++) { g.save(); g.rotate((q * Math.PI) / 4); g.fillStyle = q % 2 ? '#c05a3c' : '#3a8a84'; g.beginPath(); g.moveTo(0, 0); g.lineTo(p * 0.06, -p * 0.13); g.lineTo(0, -p * (q % 2 ? 0.24 : 0.32)); g.lineTo(-p * 0.06, -p * 0.13); g.fill(); g.restore(); }
+    g.fillStyle = '#f0c04a'; g.beginPath(); g.arc(0, 0, p * 0.05, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(236,216,182,.42)'; g.fillRect(-p / 2, -p / 2, p, p); g.strokeStyle = 'rgba(130,96,66,.6)'; g.lineWidth = 5; g.strokeRect(-p / 2, -p / 2, p, p); g.restore();
+  }
+  return tex(c, true);
+}
+
+export function caroTexture() {
+  const S = 1024, [c, g] = canvas(S, S), n = 8, p = S / n, r = new Rng(17);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const v = r.range(-6, 6), d = (i + j) % 2;
+    g.fillStyle = d ? `rgb(${112 + v},${100 + v},${150 + v})` : `rgb(${196 + v},${188 + v},${220 + v})`; g.fillRect(i * p, j * p, p, p);
+    g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(i * p + 8, j * p + 8, p * 0.5, 5);
+    g.strokeStyle = 'rgba(40,30,70,.6)'; g.lineWidth = 3; g.strokeRect(i * p, j * p, p, p);
+  }
+  return tex(c, true);
+}
+
+export function xamTexture() {
+  const S = 1024, [c, g] = canvas(S, S), r = new Rng(23);
+  g.fillStyle = '#b9b6a4'; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 90; k++) { g.fillStyle = r.next() > 0.5 ? 'rgba(224,222,204,.12)' : 'rgba(110,108,96,.12)'; g.beginPath(); g.ellipse(r.range(0, S), r.range(0, S), r.range(30, 150), r.range(20, 80), r.range(0, 3), 0, TAU); g.fill(); }
+  for (let k = 0; k < 7; k++) { g.strokeStyle = 'rgba(70,64,58,.75)'; g.lineWidth = r.range(2, 4); let x = r.range(60, S - 60), y = r.range(60, S - 60), a = r.range(0, TAU); g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 9; i++) { a += r.range(-0.7, 0.7); x += Math.cos(a) * 34; y += Math.sin(a) * 34; g.lineTo(x, y); } g.stroke(); }
+  g.strokeStyle = 'rgba(90,84,76,.6)'; g.lineWidth = 6; g.strokeRect(0, 0, S, S);
   return tex(c, true);
 }
 

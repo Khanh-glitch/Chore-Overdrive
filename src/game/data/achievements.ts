@@ -1,6 +1,9 @@
 export interface Achievement { id: string; name: string; icon: string; desc: string; reward: number }
 
 export const ACHIEVEMENTS: Achievement[] = [
+  {id:'fusion_order',name:'Tổng Đài Con Ngoan',icon:'☎️',desc:'Xong hai lời nhờ riêng của Mẹ trong một lượt dọn.',reward:50},
+  {id:'fusion_style',name:'Quét Có Gu',icon:'🎸',desc:'Lên hạng S Độ Cháy bằng nhiều cách dọn khác nhau.',reward:70},
+  {id:'fusion_fan',name:'Đu Quạt Không Xin Phép',icon:'🌀',desc:'Nhảy lên và bám vào quạt trần.',reward:25},
   { id: 'first', name: 'Bé Tập Dọn', icon: '🧒', desc: 'Dọn tổng cộng 100 món.', reward: 50 },
   { id: 'combo30', name: 'Tay Chổi Thần', icon: '🔥', desc: 'Đạt liên hoàn 30. Mở Chổi Lông Gà.', reward: 80 },
   { id: 'thu5', name: 'Sống Tới Thứ Năm', icon: '📆', desc: 'Qua được Thứ Năm trong Tuần Lễ. Mở Anh Hai Bự.', reward: 80 },

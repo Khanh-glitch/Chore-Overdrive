@@ -32,6 +32,9 @@ export function Radar({ game }: { game: Game }) {
       for (const [x, z, king] of r.enemies) dot(x, z, king ? 6.5 : 3.4, t % 400 < 200 ? '#ff2e3c' : '#ff7a3a');
       for (const [x, z] of r.pickups) dot(x, z, 2, '#ffd426');
       if (r.mom) { dot(r.mom[0], r.mom[1], 7, '#ff5fa0'); g.fillText('👩', X(r.mom[0]), Y(r.mom[1])); }
+      const fusion=game.fusion;if(fusion?.active&&fusion.robot.visible){const v=fusion.robot.position;dot(v.x,v.z,3,'#22baa0');}
+      if(fusion?.order&&!game.hud.s.sideJob){const o=fusion.order;dot(o.x,o.z,6,'#ffb32d');g.fillStyle='#201824';g.fillText('!',X(o.x),Y(o.z)+.5);}
+      if(fusion?.web.mesh.visible){const w=fusion.web.mesh.position;g.fillStyle='#dfd9ff';g.fillText('⌃',X(w.x),Y(w.z)+2);}
       const [hx, hz, yaw] = r.hero;
       g.save(); g.translate(X(hx), Y(hz)); g.rotate(Math.PI - yaw);
       g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2); g.lineTo(-5, 5); g.closePath();
@@ -41,7 +44,7 @@ export function Radar({ game }: { game: Game }) {
     const id = window.setInterval(draw, 100);
     return () => window.clearInterval(id);
   }, [game]);
-  return <canvas ref={ref} aria-label="Bản đồ căn hộ" className="border-[3px] border-ink shadow-[4px_4px_0_#0d0a14]" style={{ width: W, height: H }} />;
+  return <canvas ref={ref} aria-label="Bản đồ căn hộ" className="border-[3px] border-ink shadow-[4px_4px_0_#0d0a14]" style={{ width: "100%", height: "auto", aspectRatio: W+"/"+H }} />;
 }
 
 /** Arrows to the last few bits of mess (and over the sink while dishes remain). */
@@ -63,9 +66,10 @@ export function Markers({ game }: { game: Game }) {
       raf = requestAnimationFrame(loop);
       if (frame++ % 3 || !game.mess) return;
       const r = game.radar(), s = game.hud.s;
-      const targets: { x: number; y: number; z: number; icon: string }[] = [];
+      const targets: { x: number; y: number; z: number; icon: string;order?:boolean }[] = [];
       const remaining = r.items.length + r.stains.length + r.bunnies.length + r.enemies.length;
       if (s.phase === 'play') {
+        const o=game.fusion?.order;if(o&&!s.sideJob&&!s.motherCall)targets.push({x:o.x,y:1.53,z:o.z,icon:'⭐',order:true});
         if (remaining <= 10 || (s.time <= 15 && remaining <= 24)) {
           for (const [x, z] of r.items) targets.push({ x, y: 0.4, z, icon: '' });
           for (const [x, z] of r.stains) targets.push({ x, y: 0.2, z, icon: '' });
@@ -101,7 +105,7 @@ export function Markers({ game }: { game: Game }) {
         } else {
           const bob = Math.sin(t * 0.008 + i) * 4;
           py += bob - 16;
-          el.innerHTML = m.icon
+          el.innerHTML = m.order? `<div class="comic-world-order"><b>${game.fusion.order?.tag??''}</b><i><span style="width:${Math.min(100,game.fusion.held/Math.max(.01,game.fusion.order?.hold??1)*100)}%"></span></i><small>${Math.ceil(game.fusion.left)}s · ĐỨNG YÊN</small></div>` : m.icon
             ? `<span style="font-size:20px;background:#fff6e6;border:3px solid #0d0a14;border-radius:999px;width:34px;height:34px;display:grid;place-items:center;box-shadow:2px 2px 0 #0d0a14">${m.icon}</span>`
             : `<i style="display:block;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:13px solid #ffd426;filter:drop-shadow(0 0 1px #0d0a14) drop-shadow(1px 1px 0 #0d0a14)"></i>`;
         }

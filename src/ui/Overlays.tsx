@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { ACH } from '../game/data/achievements';
+import {DAY_NAMES} from '../game/data/lines';
 import { jobLabel } from '../game/calls';
 import type { Game, Hud } from '../game/game';
 import { Coin, Key, MomFace, sw } from './kit';
+import {useScale} from '../tower/ui/bits';
 
 const edge = Array.from({ length: 34 }, (_, i) => [Math.sin(i * 12.9) * 6, Math.sin(i * 7.7) * 7]);
 const BRUSH = `M0,${26 + edge[0][0]} ${edge.map(([a], i) => `L${(i / 33) * 960},${20 + a + (i > 28 ? (i - 28) * 3 : 0)}`).join(' ')} L1000,62 L940,70 L985,88 L900,96 L955,116 ${edge.map(([, b], i) => `L${900 - (i / 33) * 900},${136 + b}`).join(' ')} Z`;
@@ -49,18 +51,19 @@ function Quip({ q, game }: { q: NonNullable<Hud['quip']>; game: Game }) {
 
 const STEPS: [keyof NonNullable<Hud['tutorial']>, string, string][] = [['move', 'WASD', 'Chạy loanh quanh'], ['sweep', 'J', 'Quét vài nhát'], ['dash', 'Space', 'Lướt lau sàn'], ['wash', 'J', 'Đứng ở bồn để rửa chén'], ['ult', 'R', 'Đầy Nộ → tung Ultimate']];
 
-export function Overlays({ s, game }: { s: Hud; game: Game }) {
+export function Overlays({ s, game,familyChat=false }: { s: Hud; game: Game;familyChat?:boolean }) {
   const inGame = s.phase === 'play' || s.phase === 'ult' || s.phase === 'intro' || s.phase === 'finale' || s.phase === 'call';
+  const hudScale=useScale();
   const call = s.motherCall, j = s.sideJob, a = s.achievement ? ACH[s.achievement.id] : null;
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-      {(s.phase === 'play' || s.phase === 'map') && s.toast && (
-        <div key={s.toast.id} className={`absolute left-[clamp(14px,2.4vw,34px)] -rotate-2 ${s.phase === 'map' ? 'top-[13vh] z-30' : 'top-[33%] max-sm:top-[27%] pointer-coarse:top-[176px] max-sm:!top-[222px]'}`} style={{ animation: 'toast 2.7s both' }} role="status">
+      {(s.phase === 'play' || s.phase === 'map') && !s.lensCount && s.toast && !(s.phase==='play'&&!s.momFight&&!s.boss&&game.fusion?.elapsed<3.4) && (
+        <div key={s.toast.id} className={`absolute left-[clamp(14px,2.4vw,34px)] -rotate-2 ${s.phase === 'map' ? 'top-[13vh] z-30' : 'top-[33%] max-sm:top-[27%] pointer-coarse:top-[176px] max-sm:!top-[222px]'+(s.tutorial?' donor-c-tutorial-toast':'')+((s.toast.text.startsWith(DAY_NAMES[s.day-1]+' · ')&&(s.sideJob||s.tutorial||s.quip))?' max-sm:hidden':'')}`} style={{ animation: 'toast 2.7s both' }} role="status">
           <div className="font-display inked max-w-[min(80vw,520px)] text-[clamp(19px,3.4vh,32px)] leading-tight" style={sw(8)}>{s.toast.text}</div>
           {s.toast.sub && <div className="inked max-w-[min(70vw,440px)] text-[14px] font-extrabold text-glove" style={sw(5)}>{s.toast.sub}</div>}
         </div>
       )}
-      {inGame && s.phone && (
+      {inGame && !s.lensCount && s.phone && !(familyChat&&s.phase==='play') && (
         <div role="status" className="absolute left-[clamp(14px,2.4vw,34px)] top-[108px] flex max-w-[min(74vw,340px)] items-end gap-2.5 max-sm:top-[180px]" style={{ animation: 'buzz .12s 7' }}>
           <MomFace />
           <span className="rounded-[18px] rounded-bl-[4px] border-[3px] border-ink bg-paper px-4 py-2.5 text-[15px] font-extrabold leading-snug text-ink">{s.phone}</span>
@@ -80,12 +83,12 @@ export function Overlays({ s, game }: { s: Hud; game: Game }) {
       {(s.phase === 'intro' || s.phase === 'finale') && !s.paused && (
         <button type="button" className="btn-sm pointer-events-auto absolute bottom-4 right-4 text-[13px]" onClick={() => game.skip()}>Bỏ qua ▶▶ <span className="pointer-coarse:hidden"><Key>Enter</Key></span></button>
       )}
-      {s.phase === 'play' && s.quip && <Quip key={s.quip.id} q={s.quip} game={game} />}
-      {s.phase === 'play' && s.canPet && (
-        <button type="button" className="btn-sm pointer-events-auto absolute bottom-[24%] left-1/2 -translate-x-1/2 !bg-[#ffd0dd] text-[14px]" style={{ animation: 'bob 1.2s infinite' }} onClick={() => game.petCat()}>🐾 Vuốt mèo <span className="pointer-coarse:hidden"><Key>F</Key></span></button>
+      {s.phase === 'play' && !s.lensCount && s.quip && <Quip key={s.quip.id} q={s.quip} game={game} />}
+      {s.phase === 'play' && !s.lensCount && s.canPet && (
+        <button type="button" className="comic-pet-cta donor-b-context btn pointer-events-auto absolute left-1/2 -translate-x-1/2 text-[clamp(16px,2.600vh,22px)]" style={{ animation: 'bob 1.2s infinite' }} onClick={() => game.petCat()}><span className="!inline-flex items-center gap-2.5"><span className="pointer-coarse:hidden"><Key>F</Key></span>Vuốt mèo</span></button>
       )}
-      {s.phase === 'play' && s.tutorial && (
-        <aside className="absolute left-[clamp(10px,1.6vw,24px)] top-[46%] w-[220px] border-[3px] border-ink bg-paper/95 px-3 py-2 text-ink shadow-[4px_4px_0_#0d0a14] max-sm:hidden pointer-coarse:bottom-12 pointer-coarse:left-[170px] pointer-coarse:top-auto pointer-coarse:w-[180px] pointer-coarse:px-2 pointer-coarse:py-1" style={{ animation: 'rise .3s both' }}>
+      {s.phase === 'play' && !s.lensCount && s.tutorial && (
+        <aside className="comic-tutorial max-sm:hidden pointer-coarse:hidden" style={{ animation: 'rise .3s both' }}>
           <h3 className="font-display text-[13px] text-alarm pointer-coarse:text-[11px]">TẬP SỰ DỌN NHÀ</h3>
           <ul className="mt-1 space-y-0.5 text-[12px] font-extrabold pointer-coarse:text-[10px]">
             {STEPS.map(([k, key, text]) => <li key={k} className={`flex items-center gap-2 ${s.tutorial![k] ? 'opacity-45 line-through' : ''}`}><span className="w-4">{s.tutorial![k] ? '✅' : '⬜'}</span><span className="flex-1">{text}</span><kbd className="border border-ink px-1 text-[10px] pointer-coarse:hidden">{key}</kbd></li>)}
@@ -93,7 +96,7 @@ export function Overlays({ s, game }: { s: Hud; game: Game }) {
         </aside>
       )}
       {s.phase === 'play' && j && (
-        <aside aria-live="polite" className="absolute right-[clamp(10px,1.6vw,24px)] top-[clamp(128px,21vh,160px)] w-[min(220px,43vw)] pointer-coarse:right-[130px] pointer-coarse:top-[104px] pointer-coarse:w-[170px] border-[3px] border-ink bg-paper px-3 py-2 text-ink shadow-[4px_4px_0_#0d0a14] max-md:top-[150px]" style={{ animation: 'rise .2s both' }}>
+        <aside aria-live="polite" className="comic-sidejob donor-c-sidejob" style={{ animation: 'rise .2s both',top:24+(s.rival!=null?305:285)*hudScale }}>
           <h3 className="font-display text-[14px] leading-tight text-alarm">📱 VIỆC MẸ GIAO</h3>
           {j.state === 'live' ? (
             <>

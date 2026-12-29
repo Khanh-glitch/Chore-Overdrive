@@ -2,23 +2,25 @@ import * as THREE from 'three';
 import cityUrl from '@/assets/city.jpg';
 import familyUrl from '@/assets/family.jpg';
 import posterUrl from '@/assets/poster.jpg';
-import { DEG, lerp, Rng, TAU } from '../core/math';
+import { PERCH } from '../actors/cat';
+import { lerp, Rng, TAU } from '../core/math';
+import type { ThemeId } from '../../fusion/catalog';
 import { ball, box, build, cyl, lathe, Part, sheet, tube, type Col, type V3 } from '../gfx/geo';
-import { atlas, CELL, rugTexture, tileTexture, wallTexture, woodTexture } from '../gfx/textures';
-import { caster, charMat, envMat, flatMat, G, LAYER_DYN, LAYER_STATIC, lineMat, toonMesh } from '../gfx/toon';
+import { atlas, caroTexture, CELL, gachTexture, rugTexture, sfxTexture, tileTexture, wallTexture, woodTexture, xamTexture } from '../gfx/textures';
+import { caster, charMat, envMat, flatMat, G, glowMat, LAYER_DYN, LAYER_STATIC, lineMat, toonMesh } from '../gfx/toon';
+import { LAYOUT, plane, plant, type Rect, shape, tee, WOOD, WOOD_D } from './themes';
 
 export const RX0 = -6, RX1 = 6.4, RZ0 = -4, RZ1 = 3.6, RH = 2.85;
 export const DOOR_X: [number, number] = [-4.5, -0.9];
 export const DOOR_H = 2.35;
+export const FAN = new THREE.Vector3(.35,2.6,-.9);
 export const BIN = new THREE.Vector3(2.12, 0, -3.42);
 export const SINK = new THREE.Vector3(3.9, 0.86, -3.68);
 
-/** Axis-aligned blockers: x0, x1, z0, z1 */
-export const BLOCKS: [number, number, number, number][] = [
-  [-6, -4.98, -1.6, 1.2], [-3.55, -2.25, -0.02, 0.72], [0.0, 1.78, -4, -3.48], [2.46, 6.4, -4, -3.36], [2.92, 4.48, 0.28, 1.12],
-  [-6, -5.5, 1.66, 2.96], [1.86, 2.38, -4, -3.2], [5.98, 6.4, 1.7, 2.8], [-6, -5.2, -4, -3.1], [-0.62, -0.1, -4, -3.4],
-];
-export const ROUND: [number, number, number][] = [[2.72, 1.34, 0.2], [3.72, 1.62, 0.2], [4.78, 0.42, 0.2]];
+/** Axis-aligned blockers: x0, x1, z0, z1. The shell is constant, the rest is swapped per floor. */
+const SHELL: Rect[] = [[2.46, 6.4, -4, -3.36], [1.86, 2.38, -4, -3.2], [5.98, 6.4, 1.7, 2.8], [-0.62, -0.1, -4, -3.4]];
+export const BLOCKS: Rect[] = [...SHELL];
+export const ROUND: V3[] = [];
 
 export function collide(p: THREE.Vector3, r: number) {
   let hit = false;
@@ -43,8 +45,7 @@ export function collide(p: THREE.Vector3, r: number) {
 }
 export const blocked = (x: number, z: number, r: number) => { const q = new THREE.Vector3(x, 0, z); return collide(q, r); };
 
-const plane = (w: number, h: number) => Part.grid(1, 1, (u, v) => [(u - 0.5) * w, (v - 0.5) * h, 0]);
-const WOOD = 0xb06f3e, WOOD_D = 0x7c4627, ALU = 0x6f9096;
+const ALU = 0x6f9096;
 
 function walls() {
   const out: Part[] = [];
@@ -68,22 +69,7 @@ function walls() {
   return out;
 }
 
-const shape = (pts: [number, number][], th = 0.02) => {
-  const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-  return Part.from(new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: false }));
-};
-const tee = (c: Col) => shape([[-0.16, -0.62], [0.16, -0.62], [0.17, -0.16], [0.3, -0.24], [0.37, -0.12], [0.16, 0], [0.06, 0], [0, -0.05], [-0.06, 0], [-0.16, 0], [-0.37, -0.12], [-0.3, -0.24], [-0.17, -0.16]]).paint(c);
-
-function plant(x: number, z: number, s: number, rng: Rng, pot: Col, n = 12) {
-  const o: Part[] = [lathe([[0, 0], [0.13, 0], [0.18, 0.26], [0.195, 0.26], [0.195, 0.31], [0.165, 0.31], [0.16, 0.27], [0, 0.27]], 18).sc(s).at(x, 0, z).paint(pot)];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + rng.range(-0.3, 0.3), l = rng.range(0.4, 0.8) * s, r = rng.range(0.35, 0.8);
-    const d: V3 = [Math.cos(a) * r, 1, Math.sin(a) * r], b: V3 = [x, 0.27 * s, z];
-    o.push(tube([b, [b[0] + d[0] * l * 0.4, b[1] + l * 0.62, b[2] + d[2] * l * 0.4], [b[0] + d[0] * l * 0.86, b[1] + l * 0.8, b[2] + d[2] * l * 0.86], [b[0] + d[0] * l * 1.2, b[1] + l * 0.58, b[2] + d[2] * l * 1.2]], [[0.012, 0.012], [0.05 * s, 0.006], [0.055 * s, 0.006], [0.004, 0.004]], { seg: 8, rings: 9, ref: [0, 1, 0], e: 1.6 }).paint(i % 3 ? 0x4f9a4a : 0x79b552));
-  }
-  return o;
-}
-
+/** Everything that comes with the lease. */
 function furniture() {
   const S: Part[] = [], r = new Rng(21);
   const B = (w: number, h: number, d: number, x: number, y: number, z: number, c: Col, rad = 0.012, ry = 0) => { const p = box(w, h, d, rad, 2).rot(0, ry, 0).at(x, y, z).paint(c); S.push(p); return p; };
@@ -105,26 +91,6 @@ function furniture() {
   add(shape([[-0.22, -0.7], [0.22, -0.7], [0.22, 0], [-0.22, 0]]), 0x4a78c9).at(-3.28, 2.22, -4.96);
   for (const p of [...plant(-5.1, -5.05, 0.8, r, 0xc7683f), ...plant(-0.45, -4.95, 0.95, r, 0xd9c7a2)]) S.push(p);
 
-  /* sofa against the west wall */
-  const SF = 0x93a368, SD = 0x7b8c55;
-  B(0.98, 0.26, 2.62, -5.47, 0.23, -0.2, SD, 0.05); B(0.26, 0.66, 2.62, -5.84, 0.58, -0.2, SF, 0.09);
-  for (const z of [-1.42, 1.02]) B(0.98, 0.5, 0.22, -5.47, 0.42, z, SF, 0.08);
-  for (let i = 0; i < 3; i++) { B(0.74, 0.19, 0.72, -5.34, 0.44, -0.94 + i * 0.74, SF, 0.07); }
-  for (let i = 0; i < 3; i++) add(box(0.17, 0.44, 0.7, 0.075, 3).rot(0, 0, 12).at(-5.66, 0.7, -0.94 + i * 0.74), SF);
-  add(box(0.13, 0.4, 0.4, 0.06, 3).rot(8, 24, 26).at(-5.42, 0.7, -1.08), 0xe2a23a); add(box(0.13, 0.38, 0.38, 0.06, 3).rot(-14, -18, 60).at(-5.2, 0.6, 0.62), 0xc94a3f);
-  for (const [x, z] of [[-5.9, -1.4], [-5.05, -1.4], [-5.9, 1.0], [-5.05, 1.0]]) B(0.06, 0.1, 0.06, x, 0.05, z, WOOD_D, 0.005);
-
-  /* coffee table */
-  B(1.3, 0.055, 0.74, -2.9, 0.37, 0.35, WOOD, 0.02); B(1.14, 0.05, 0.58, -2.9, 0.32, 0.35, WOOD_D, 0.008);
-  for (const [x, z] of [[-3.46, 0.06], [-2.34, 0.06], [-3.46, 0.64], [-2.34, 0.64]]) B(0.07, 0.34, 0.07, x, 0.17, z, WOOD_D, 0.008);
-
-  /* TV corner */
-  B(1.76, 0.4, 0.46, 0.89, 0.24, -3.74, WOOD, 0.015); B(1.8, 0.035, 0.5, 0.89, 0.455, -3.74, WOOD_D, 0.008);
-  for (let i = 0; i < 3; i++) { B(0.55, 0.3, 0.02, 0.31 + i * 0.58, 0.245, -3.505, 0xc48149, 0.008); B(0.1, 0.018, 0.02, 0.31 + i * 0.58, 0.32, -3.49, 0xf0d49a, 0.004); }
-  B(1.3, 0.76, 0.05, 0.89, 0.94, -3.8, 0x2b2632, 0.015); B(0.36, 0.05, 0.2, 0.89, 0.49, -3.78, 0x2b2632, 0.01); B(0.08, 0.1, 0.05, 0.89, 0.55, -3.81, 0x2b2632, 0.005);
-  for (const x of [0.12, 1.66]) { B(0.15, 0.38, 0.17, x, 0.665, -3.76, 0x3b3340, 0.012); for (const y of [0.6, 0.74]) add(cyl(0.05, 0.012, 14, 0.045).rot(90, 0, 0).at(x, y, -3.674), 0x8c8296); }
-  B(0.3, 0.06, 0.2, 0.42, 0.505, -3.66, 0xeae6ee, 0.012);
-
   /* wall dressing */
   add(cyl(0.185, 0.035, 30, 0.185).rot(90, 0, 0).at(0.89, 2.16, -3.995), 0xe0452f); add(cyl(0.155, 0.006, 30).rot(90, 0, 0).at(0.89, 2.16, -3.96), 0xfffaf0);
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; B(0.012, i % 3 ? 0.018 : 0.034, 0.004, 0.89 + Math.sin(a) * 0.13, 2.16 + Math.cos(a) * 0.13, -3.951, 0x2b2632, 0); }
@@ -134,14 +100,6 @@ function furniture() {
 
   /* fan (static body) */
   add(lathe([[0, 0], [0.2, 0], [0.2, 0.03], [0.06, 0.06], [0.024, 0.09], [0.02, 0.88], [0, 0.88]], 20).at(-0.36, 0, -3.7), 0x3d8fc4);
-
-  /* bookcase */
-  B(0.36, 1.36, 0.04, -5.8, 0.68, 1.7, WOOD, 0.006); B(0.36, 1.36, 0.04, -5.8, 0.68, 2.92, WOOD, 0.006); B(0.02, 1.36, 1.24, -5.975, 0.68, 2.31, WOOD_D, 0);
-  for (const y of [0.04, 0.47, 0.9, 1.34]) B(0.36, 0.035, 1.24, -5.8, y, 2.31, WOOD, 0.006);
-  const spines = [0xd9483b, 0x3a78c0, 0xf0c04a, 0x4f9a6a, 0xf5ead2, 0x7a4f9a, 0xe8843a];
-  for (const y of [0.06, 0.49, 0.92]) { let z = 1.78; while (z < 2.8) { const w = r.range(0.03, 0.065), h = r.range(0.24, 0.35); add(box(0.2, h, w, 0.004, 1).rot(r.next() > 0.86 ? 12 : 0, 0, 0).at(-5.78, y + h / 2, z), r.pick(spines)); z += w + (r.next() > 0.86 ? 0.09 : 0.003); } }
-  for (const p of plant(-5.8, 2.6, 0.5, r, 0xf0e4c8, 8)) S.push(p.at(0, 1.36, 0));
-  for (const p of plant(-5.5, -3.5, 1.35, r, 0xc7683f, 16)) S.push(p);
 
   /* kitchen */
   const CB = 0xe6e2c9, DR = 0xc9d6ba, TOP = 0x6a5660;
@@ -165,16 +123,6 @@ function furniture() {
   B(0.2, 0.2, 0.008, 6.08, 1.44, -3.322, 0xffffff, 0).cell(CELL.note); B(0.13, 0.16, 0.008, 5.86, 1.42, -3.322, 0xf5f0e2, 0); add(ball(0.018, 0.018, 0.01, 8, 6).at(5.86, 1.49, -3.315), 0xd9483b);
   add(lathe([[0, 0], [0.13, 0], [0.15, 0.03], [0.15, 0.17], [0.12, 0.22], [0, 0.23]], 20).at(5.72, 1.75, -3.7), 0xf3e8da);
 
-  /* dining table + plastic stools */
-  B(1.54, 0.05, 0.84, 3.7, 0.735, 0.7, 0xd39a5e, 0.02); B(1.38, 0.07, 0.68, 3.7, 0.68, 0.7, WOOD, 0.006);
-  for (const [x, z] of [[3.04, 0.38], [4.36, 0.38], [3.04, 1.02], [4.36, 1.02]]) B(0.07, 0.68, 0.07, x, 0.34, z, WOOD_D, 0.008);
-  ROUND.forEach(([x, z], i) => {
-    const c = [0xe23a35, 0x2f6fd8, 0xe23a35][i];
-    B(0.32, 0.045, 0.32, x, 0.43, z, c, 0.018, i * 24);
-    for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const q = new THREE.Vector3(a, 0, b).applyAxisAngle(new THREE.Vector3(0, 1, 0), i * 24 * DEG); add(tube([[x + q.x * 0.115, 0.42, z + q.z * 0.115], [x + q.x * 0.152, 0, z + q.z * 0.152]], [[0.028, 0.02], [0.02, 0.016]], { seg: 6, rings: 2, a: 'flat', b: 'flat' }), c); }
-    B(0.26, 0.05, 0.02, x, 0.24, z, c, 0.004, i * 24); B(0.02, 0.05, 0.26, x, 0.24, z, c, 0.004, i * 24);
-  });
-
   /* entrance */
   for (const z of [0.07, 1.19]) B(0.14, 2.2, 0.08, 6.38, 1.1, z, WOOD_D, 0.006); B(0.14, 0.08, 1.2, 6.38, 2.18, 0.63, WOOD_D, 0.006);
   for (const y of [0.1, 0.36, 0.62]) B(0.34, 0.03, 1.04, 6.2, y, 2.25, WOOD, 0.006); for (const z of [1.74, 2.76]) B(0.34, 0.66, 0.03, 6.2, 0.33, z, WOOD, 0.006);
@@ -188,12 +136,12 @@ function furniture() {
 }
 
 export class Room {
+  cfan = new THREE.Group();
   group = new THREE.Group();
   floor: THREE.Mesh;
   private wallMesh: THREE.Mesh;
-  private skyMesh: THREE.Mesh;
-  private roofCutaway = false;
-  private skyForward = new THREE.Vector3();
+  private roofCutaway=false;
+  private skyForward=new THREE.Vector3();
   floorMat: THREE.ShaderMaterial;
   rug: THREE.Group;
   bin: THREE.Group;
@@ -202,6 +150,13 @@ export class Room {
   screen: THREE.ShaderMaterial;
   shafts: THREE.Mesh;
   shaftMat: THREE.ShaderMaterial;
+  theme: ThemeId = 'khach';
+  private wallMat: THREE.ShaderMaterial;
+  private line: THREE.ShaderMaterial;
+  private tv: THREE.Mesh;
+  sky: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private sets: Partial<Record<ThemeId, THREE.Group>> = {};
+  private tex: Record<string, THREE.Texture> = {};
   private blades = new THREE.Group();
   private fanHead = new THREE.Group();
   private hands: THREE.Mesh[] = [];
@@ -216,9 +171,9 @@ export class Room {
     this.roofCutaway = !visible;
     if (visible) {
       // Exact original city billboard transform, restored on whiteout/reset.
-      this.skyMesh.position.set(-3, 0.4, -19);
-      this.skyMesh.rotation.set(0, 0, 0);
-      this.skyMesh.scale.set(1, 1, 1);
+      this.sky.position.set(-3, 0.4, -19);
+      this.sky.rotation.set(0, 0, 0);
+      this.sky.scale.set(1, 1, 1);
     }
   }
 
@@ -229,24 +184,23 @@ export class Room {
     if (!this.roofCutaway) return;
     const distance = 34;
     camera.getWorldDirection(this.skyForward);
-    this.skyMesh.position.copy(camera.position).addScaledVector(this.skyForward, distance);
-    this.skyMesh.lookAt(camera.position);
+    this.sky.position.copy(camera.position).addScaledVector(this.skyForward, distance);
+    this.sky.lookAt(camera.position);
     const height = 2 * distance * Math.tan(camera.fov * Math.PI / 360);
     const scale = 1.35 * Math.max(height / 25.9, height * camera.aspect / 46);
-    this.skyMesh.scale.setScalar(scale);
-    this.skyMesh.updateMatrixWorld();
+    this.sky.scale.setScalar(scale);
+    this.sky.updateMatrixWorld();
   }
 
   constructor(scene: THREE.Scene) {
     const g = this.group, at = atlas();
     scene.add(g);
-    const line = lineMat({ px: 1.75, mix: 0.92, inkWhite: true, ref: 8 });
+    const line = (this.line = lineMat({ px: 1.75, mix: 0.92, inkWhite: true, ref: 8 }));
 
-    const wt = wallTexture(), w = new THREE.Mesh(build(walls()), envMat(wt));
-    this.wallMesh = w;
-    g.add(caster(w, LAYER_STATIC));
+    this.wallMat = envMat(wallTexture()); const w = new THREE.Mesh(build(walls()), this.wallMat);
+    this.wallMesh=w; g.add(caster(w, LAYER_STATIC));
 
-    this.floorMat = envMat(woodTexture(), { floor: true });
+    this.floorMat = envMat(null, { floor: true });
     const f = plane(RX1 - RX0, RZ1 - RZ0).rot(-90, 0, 0).at((RX0 + RX1) / 2, 0, (RZ0 + RZ1) / 2).paint(0xffffff);
     f.uv(([x, , z]) => [x / 2.56, -z / 2.56]); f.textured = true;
     this.floor = new THREE.Mesh(build([f]), this.floorMat);
@@ -266,14 +220,13 @@ export class Room {
     const pic = (u: string, pw: number, ph: number, x: number, y: number) => { const p = plane(pw, ph).at(x, y, -3.96).paint(0xffffff); p.textured = true; g.add(new THREE.Mesh(build([p]), envMat(img(u)))); };
     pic(posterUrl, 0.84, 1.12, -5.24, 1.62); pic(familyUrl, 0.54, 0.54, 1.98, 1.78);
 
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(46, 25.9), flatMat({ map: img(cityUrl), k: 1.12, inkV: 1 }));
-    sky.position.set(-3, 0.4, -19);
-    this.skyMesh = sky;
-    g.add(sky);
+    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(46, 25.9), flatMat({ map: img(cityUrl), k: 1.12, inkV: 1 }));
+    this.sky.position.set(-3, 0.4, -19);
+    g.add(this.sky);
 
     this.screen = flatMat({ map: at, col: 0xffffff, k: 1.05, inkV: 1 });
     const sp = plane(1.22, 0.68).at(0.89, 0.945, -3.772).paint(0xffffff).cell(CELL.screen, 1, 0.62, 0, 0.36);
-    g.add(new THREE.Mesh(build([sp]), this.screen));
+    this.tv = new THREE.Mesh(build([sp]), this.screen); g.add(this.tv);
 
     /* pleated curtains, lit through by the sun */
     const cur = (x0: number, x1: number) => sheet(44, 10, (u, v) => { const x = lerp(x0, x1, u), k = u * TAU * 5; return [x, lerp(0.05, 2.52, v), RZ0 + 0.16 + Math.sin(k) * 0.045 * (1.15 - v * 0.4) + Math.sin(k * 0.5) * 0.02]; }, 0.006).paint(0xffe2a6, 0xe8a468);
@@ -284,6 +237,11 @@ export class Room {
 
     /* moving things */
     const mv = (p: Part[]) => toonMesh(build(p), envMat(at), line);
+    const FC = 0x2f8f86, top = new THREE.Group(), fb: Part[] = [];
+    top.add(mv([tube([[0, 0.04, 0], [0, 0.7, 0]], [0.014, 0.014], { seg: 8 }).paint(0x3a3040), lathe([[0, -0.07], [0.07, -0.06], [0.125, -0.01], [0.125, 0.05], [0.05, 0.09], [0, 0.09]], 24).paint(FC), lathe([[0, 0.58], [0.05, 0.58], [0.075, 0.69], [0, 0.69]], 16).paint(FC)]));
+    for (let i = 0; i < 3; i++) fb.push(box(0.62, 0.014, 0.15, 0.006, 1).rot(9, 0, 0).at(0.48, 0.01, 0).rot(0, i * 120, 0).paint(0xf3e8da), box(0.2, 0.014, 0.045, 0.005, 1).at(0.17, 0.01, 0).rot(0, i * 120, 0).paint(FC));
+    this.cfan.add(mv(fb)); top.add(this.cfan); top.position.copy(FAN); g.add(caster(top, LAYER_DYN));
+
     const cage = lathe([[0.03, 0], [0.2, 0.02], [0.235, 0.06], [0.2, 0.1], [0.03, 0.12]], 26, 0).rot(90, 0, 0);
     this.fanHead.add(new THREE.Mesh(build([cage.paint(0xbfe6f5)]), flatMat({ col: 0xd8f2fb, transparent: true, side: THREE.DoubleSide })));
     (this.fanHead.children[0] as THREE.Mesh<any, THREE.ShaderMaterial>).material.uniforms.uO.value = 0.22;
@@ -317,9 +275,9 @@ export class Room {
     /* sunlight shafts + dust motes, clipped to the real light volume */
     this.shaftMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      uniforms: { uTime: G.uTime, uK: { value: 1 }, uInk: G.uInk, uDark: G.uDark },
+      uniforms: { uTime: G.uTime, uK: { value: 1 }, uC: { value: new THREE.Vector3(1, 0.8, 0.44) }, uInk: G.uInk, uDark: G.uDark },
       vertexShader: `attribute float aS; varying vec2 vUv; varying float vS; void main(){vUv=uv; vS=aS; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 vUv; varying float vS; uniform float uTime,uK,uInk,uDark; void main(){ if(uInk>.5) discard; float a=(1.-vUv.x)*(.05+.022*sin(uTime*.5+vS*4.))*uK*(1.-uDark); gl_FragColor=vec4(vec3(1.,.80,.44)*a,1.); }`,
+      fragmentShader: `varying vec2 vUv; varying float vS; uniform float uTime,uK,uInk,uDark; uniform vec3 uC; void main(){ if(uInk>.5) discard; float a=(1.-vUv.x)*(.05+.022*sin(uTime*.5+vS*4.))*uK*(1.-uDark); gl_FragColor=vec4(uC*a,1.); }`,
     });
     const sg = new THREE.BufferGeometry(), P: number[] = [], U: number[] = [], A: number[] = [], S = G.uSun.value, tt = (y: number) => y / S.y;
     for (let i = 0; i < 6; i++) {
@@ -343,12 +301,38 @@ export class Room {
     }));
     this.motes.frustumCulled = false;
     g.add(this.motes);
+    this.setTheme('khach');
+  }
+
+  /** Build a room without showing it. */
+  prime(id: ThemeId) {
+    const L = LAYOUT[id], F = { wood: woodTexture, gach: gachTexture, caro: caroTexture, xam: xamTexture };
+    this.tex[L.floor] ??= F[L.floor](); this.tex[`w${id}`] ??= wallTexture(...L.wall);
+    let s = this.sets[id];
+    if (!s) {
+      s = this.sets[id] = new THREE.Group(); s.visible = false;
+      s.add(caster(toonMesh(build(L.parts()), envMat(atlas()), this.line), LAYER_STATIC));
+      if (L.glow) s.add(new THREE.Mesh(build(L.glow()), glowMat()));
+      if (L.sign) { const e = sfxTexture(L.sign[0], { fill: L.sign[1], jitter: 0.45, skew: 0 }), m = new THREE.Mesh(new THREE.PlaneGeometry(0.46 * e.aspect, 0.46), flatMat({ map: e.tex, k: 1.12, transparent: true })); m.position.set(0.86, 2.46, -3.92); s.add(m); }
+      this.group.add(s);
+    }
+    return s;
+  }
+  /** Swap the life inside the shell. Geometry is built on the first visit, then kept. */
+  setTheme(id: ThemeId) {
+    const L = LAYOUT[id], s = this.prime(id);
+    for (const k in this.sets) this.sets[k as ThemeId]!.visible = false;
+    s.visible = true; this.theme = id;
+    BLOCKS.splice(0, BLOCKS.length, ...SHELL, ...L.blocks); ROUND.splice(0, ROUND.length, ...L.round); PERCH.splice(0, PERCH.length, ...L.perch);
+    this.tv.visible = !!L.tv; this.rug.visible = !!L.rug; if (L.rug) this.rug.position.set(L.rug[0], 0.008, L.rug[1]);
+    this.floorMat.uniforms.map.value = this.tex[L.floor]; this.wallMat.uniforms.map.value = this.tex[`w${id}`];
+    G.uLit.value.set(...L.lit); G.uShd.value.set(...L.shd); G.uRimC.value.set(...L.rim); this.sky.material.uniforms.uC.value.set(...L.sky); this.shaftMat.uniforms.uC.value.set(...L.shaft);
   }
 
   thunk() { this.binSq = 1; }
 
   update(dt: number, t: number, left: number) {
-    this.blades.rotation.z -= dt * 17;
+    this.blades.rotation.z -= dt * 17; this.cfan.rotation.y = (this.cfan.rotation.y+dt*4.6)%(Math.PI*2);
     this.fanHead.rotation.y = Math.sin(t * 0.55) * 0.75;
     this.binSq = Math.max(0, this.binSq - dt * 5.5);
     const q = Math.sin(this.binSq * 9) * this.binSq * 0.17;

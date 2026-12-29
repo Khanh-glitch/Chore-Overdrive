@@ -5,7 +5,9 @@ import { ball, box, build, lathe, Part, tube, type V3 } from '../gfx/geo';
 import { atlas, CELL } from '../gfx/textures';
 import { caster, charMat, G, LAYER_DYN, lineMat, NOISE } from '../gfx/toon';
 import { PAL, SP, type Vfx } from '../gfx/vfx';
-import { BIN, blocked, collide, type Room, ROUND, SINK } from './room';
+import { LAYOUT } from './themes';
+import { THEMES } from '../../fusion/catalog';
+import { BIN, blocked, collide, type Room, SINK } from './room';
 
 export type Cat3 = 'litter' | 'stain' | 'dish';
 export const ZONES = ['GÓC SOFA', 'GÓC GAME', 'GÓC BẾP', 'GÓC CỬA'] as const;
@@ -79,6 +81,7 @@ const sw = (s: { k: number }) => (s.k === 4 ? 0.45 : WEIGHT.stain);
 export interface MessMod { litter: number; stain: number; bunny: number; dish: number; cans?: boolean; /** dirty dishes in the sink (default: all 42) */ dishes?: number; /** week mode: no free boss bunny */ noBoss?: boolean }
 
 export class Mess {
+  dance=false;
   group = new THREE.Group();
   items: Item[] = [];
   bunnies: Bunny[] = [];
@@ -170,7 +173,7 @@ export class Mess {
     if (m.cans) bag.push('can', 'can', 'can', 'can', 'can', 'snack', 'pizza');
     for (let z = 0; z < 4; z++) {
       const L = Math.round([15, 17, 11, 13][z] * m.litter), T = Math.round([4, 5, 4, 4][z] * m.stain), B = Math.round([3, 3, 2, 2][z] * m.bunny);
-      for (let i = 0; i < L; i++) { const [x, zz] = this.spot(z, 0.16); this.litter(r.pick(bag), x, zz); }
+      for (let i = 0; i < L; i++) { const [x, zz] = this.spot(z, 0.16); this.litter(r.pick(m.cans || this.room.theme==='khach' ? bag : THEMES[this.room.theme].bag), x, zz); }
       for (let i = 0; i < T; i++) { const [x, zz] = this.spot(z, 0.25); this.stain(x, zz, r.range(0.3, 0.52), r.int(0, 2)); }
       for (let i = 0; i < B; i++) { const [x, zz] = this.spot(z, 0.3); this.bunny(x, zz, false); }
     }
@@ -179,7 +182,8 @@ export class Mess {
     this.dishes.forEach((d, n) => {
       const dirty = n < dirtyN; d.st = dirty ? 0 : 2; d.t = 0; d.p.copy(dirty ? d.dirty : d.clean); d.q.copy(dirty ? d.dq : d.cq); d.inst.set(d.i, d.p, d.q, 1); d.inst.tint(d.i, ...((dirty ? [0.8, 0.68, 0.5] : [1, 1, 1]) as [number, number, number]));
     });
-    this.bowls = [...ROUND.map(([x, z]) => V().set(x, 0.452, z)), V().set(-2.48, 0.398, 0.56), V().set(3.34, 0.76, 0.98), V().set(4.2, 0.76, 0.5)].map((p, i) => ({ i, p, alive: true, wob: 0 }));
+    for(const b of this.bowls)this.R.hide(b.i);
+    this.bowls=LAYOUT[this.room.theme].bowls.slice(0,this.R.n).map((q,i)=>({i,p:V().set(...q),alive:true,wob:0}));
     this.R.free = []; for (const b of this.bowls) this.R.set(b.i, b.p, q0.identity(), 1);
     const t = this.tally(); this.total = t.all; this.zoneTotal = t.zones.map((q) => Math.max(1, q));
   }
@@ -401,7 +405,7 @@ export class Mess {
         b.hop -= dt;
         if (b.p.y <= 0.001 && b.hop <= 0) {
           const near = d < (b.big ? 6 : 2.7), a = near ? Math.atan2(dx, dz) + (b.mad ? 0 : Math.PI) + rand(-0.4, 0.4) : rand(0, TAU), v = near ? (b.mad ? 2.5 + danger : 2.7) : 1;
-          b.v.set(Math.sin(a) * v, b.big ? 2.9 : 2.2, Math.cos(a) * v); b.hop = near ? rand(0.42, 0.7) : rand(0.9, 2.1); b.yaw = a;
+          if(this.dance&&!b.big){b.v.set(0,2.4,0);b.hop=.4;b.yaw+=.3;}else {b.v.set(Math.sin(a) * v, b.big ? 2.9 : 2.2, Math.cos(a) * v); b.hop = near ? rand(0.42, 0.7) : rand(0.9, 2.1); b.yaw = a;}
         }
         if (d < (b.big ? 0.62 : 0.4) && b.mad && b.p.y < 0.7) this.onBump(b);
       }

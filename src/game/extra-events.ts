@@ -98,6 +98,7 @@ ${inject}`);
     }
   }
   trigger(id:ExtraEventKind) {
+    this.g.fusion?.event(id);
     const g=this.g;
     if(g.hud.s.phase!=='play')return;
     switch(id) {
@@ -139,7 +140,7 @@ ${inject}`);
         if(p.benefit==='time'){g.time+=4;this.float('+4 GIÂY',p.x,p.z)}
         else if(p.benefit==='coin'&&this.awardCoins){this.awardCoins(6);this.float('+6 XU',p.x,p.z)}
         else{g.gain(12);this.float('+12 NỘ',p.x,p.z)}
-        g.snd.ding();p.life=0;
+        g.snd.ding();g.fusion?.record('parcel');p.life=0;
       } else if(p.life<2){p.obj.visible=Math.floor(p.life*8)%2===0;}
       if(p.life<=0){p.life=0;p.obj.visible=false;}
     }
@@ -150,7 +151,8 @@ ${inject}`);
     else this.toastTime=Math.max(0,this.toastTime-dt);
     this.next-=dt;
     if(this.next<=0 && g.time>20 && !g.hud.s.phone && !g.hud.s.card && this.toastTime<=0){
-      if(!this.order.length||this.index>=this.order.length){this.order=g.rng.shuffle([...events]);this.index=0;}
+      if(!this.order.length||this.index>=this.order.length){this.order=g.rng.shuffle([...events]);this.index=0;
+        const fav=({ngu:'closet',net:'blackout',nhau:'karaoke',kho:'delivery',tet:'tet'} as Record<string,ExtraEventKind>)[g.room.theme];if(fav){const at=this.order.indexOf(fav);if(at>0)[this.order[0],this.order[at]]=[this.order[at],this.order[0]];}}
       const id=this.order[this.index++]!;
       this.trigger(id);this.next=g.rng.range(32,42);
     }

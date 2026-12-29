@@ -10,6 +10,7 @@ export type NodeKind = 'clean' | 'elite' | 'boss' | 'shop' | 'event' | 'rest' | 
 export type BossKind = 'golem' | 'washer' | 'queen' | 'cooker';
 export interface MapNode { id: string; row: number; x: number; kind: NodeKind; next: string[]; mod?: string; boss?: BossKind }
 export interface RunData {
+  journal?: {day:number,kind:NodeKind,pass?:boolean,pct?:number}[];
   mode: 'week' | 'daily'; seed: number; dayKey: string; char: string; weapon: string; heat: number; week: number;
   map: MapNode[][]; at: string | null; path: string[];
   hp: number; coins: number; ups: Record<string, number>; relics: string[]; rerolls: number; xp: number; level: number; special: number;

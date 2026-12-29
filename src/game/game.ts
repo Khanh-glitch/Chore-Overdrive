@@ -1,3 +1,8 @@
+import {daylight} from '../fusion/daylight';
+import {ownedEvos,EVOS} from '../fusion/evolutions';
+import {FusionRound} from '../fusion/round';
+import {HATS as FUSION_HATS} from '../tower/game/meta';
+import {roomFor,THEMES} from '../fusion/catalog';
 import * as THREE from 'three';
 import { Cat, PERCH } from './actors/cat';
 import { VIEW } from './actors/cloth';
@@ -71,6 +76,7 @@ export interface Hud {
   motherCall: MotherCallView | null; sideJob: MotherJobView | null;
   hurtId: number; achievement: AchPop | null; save: Save; saveRev: number;
   quip: { id: number; text: string } | null; canPet: boolean; tutorial: Tutorial | null; shakeOn: boolean; voiceOn: boolean;
+  lensCount?:number; liveOn?:boolean;
   reduce: boolean; volume: number; music: number; mono: boolean; tip: boolean; error: string | null;
 }
 
@@ -85,7 +91,7 @@ class Store {
   }
 }
 
-const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+const ls = { get: (k: string) => { try { return localStorage.getItem('fusion.'+k)??localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem('fusion.'+k, v); } catch { /* private mode */ } } };
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 /** Time-of-day grade per weekday: [lit, shade, rim]. Wednesday is the original golden afternoon. */
@@ -104,7 +110,18 @@ function grade(day: number) {
 }
 
 export class Game {
-  hud: Store;
+  hud: Store; fusion!:FusionRound; bargainUsed=false;restocks=0;
+  equipHat(id:string){persist(this.save);const h=FUSION_HATS.find(x=>x.id===id);if(!h||this.hud.s.phase!=='title')return;
+    const hats=this.save.hats??['none'];if(!hats.includes(id)){if(this.save.bank<h.cost){this.snd.womp();return;}this.save.bank-=h.cost;hats.push(id);}
+    this.save.hats=hats;this.save.hat=id;this.hero.hat(id);this.snd.ui();this.refreshSave();}
+  shopDeal(restock:boolean){const r=this.run,n=this.hud.s.node;if(this.hud.s.phase!=='node'||!r||n?.kind!=='shop'||!n.shop)return;
+    if(restock){const fee=8+this.restocks*6;if(this.restocks>=2||r.coins<fee)return;r.coins-=fee;this.restocks++;
+      const stock=shopStock(r,rngFor(r,'restock:'+r.at+':'+this.restocks),this.perks.van??0);
+      this.set({node:{...n,shop:stock,quip:'Hàng mới vừa về. Xem thử đi con!'}});}
+    else{if(this.bargainUsed||!n.shop.some(it=>!it.sold))return;this.bargainUsed=true;
+      this.set({node:{...n,shop:n.shop.map(it=>it.sold?it:{...it,price:Math.max(1,Math.round(it.price*.85))}),quip:'Thôi được, bớt 15% lô này. Đừng kể Mẹ!'}});}
+    this.snd.cash();this.sync();}
+
   pipe!: Pipeline;
   scene = new THREE.Scene();
   rig = new CamRig();
@@ -234,6 +251,7 @@ export class Game {
       toast: null, card: null, cap: null, phone: null, scan: false, choices: [], pickReason: 'zone', rerolls: 0, relicChoices: [],
       run: null, available: [], node: null, report: null, result: null, motherCall: null, sideJob: null, hurtId: 0, achievement: null, save: this.save, saveRev: 0,
       quip: null, canPet: false, tutorial: null, shakeOn: ls.get('cod.shake') !== '0', voiceOn: ls.get('cod.voice') !== '0',
+      liveOn:ls.get('cod.live')==='1',
       reduce: ls.get('cod.reduce') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches, volume: Number(ls.get('cod.vol') ?? 0.85), music: Number(ls.get('cod.music') ?? 0.55), mono: false, tip: true, error: null,
     });
     this.input.onAny = (b) => this.onKey(b);
@@ -264,6 +282,7 @@ export class Game {
     this.mom = new Mom(scene);
     this.cat = new Cat(scene);
     this.mess = new Mess(scene, this.room, this.vfx, this.snd);
+    this.fusion = new FusionRound(this);
     this.items = new Weapons(scene, this.hero, this.mess, this.vfx, this.snd);
     this.companions = new Companions(this);
     this.pickups = new Pickups(scene);
@@ -373,7 +392,7 @@ export class Game {
     if (c?.reply && c.reply !== s.motherCall?.reply) this.voice.say(c.reply, c.outcome === -1 ? 1.5 : 1.2);
     if (p.report && p.report !== s.report) this.voice.say(p.report.line);
   }
-  toast(text: string, sub?: string) { this.set({ toast: { id: ++this.toastId, text, sub } }); }
+  toast(text: string, sub?: string) { if(this.fusion)this.fusion.quiet=2.7;this.set({ toast: { id: ++this.toastId, text, sub } }); }
   card(kick: string, title: string) { this.set({ card: { id: ++this.toastId, kick, title } }); }
   private refreshSave() { persist(this.save); this.set({ save: this.save, saveRev: this.hud.s.saveRev + 1 }); }
   private moodFor() {
@@ -432,13 +451,15 @@ export class Game {
     this.vfx.sparks.emit({ x: c.x, y: c.y + 0.45, z: c.z }, { n: 10, k: SP.dot, size: 0.05, vel: 0.8, up: 1.4, life: 0.8, c: [[1.3, 0.5, 0.7], [1.3, 0.8, 0.9]] });
     this.hero.setFace('happy'); this.gain(12);
     if (this.run && !this.petted) { this.petted = true; this.run.hp = Math.min(hpMaxOf(this.run, this.perks), this.run.hp + 1); this.vfx.words.emit('+1 MÁU', { x: this.hero.pos.x, y: 2.1, z: this.hero.pos.z }, { h: 0.34, fill: '#ff8fa0' }); }
+    this.fusion.say('Mèo Chủ Tịch','Được rồi. Trẫm tha cho một mạng.');
     this.quip('pet');
-    this.total('pets', 1);
+    this.total('pets',1);this.fusion.record('pet');this.fusion.liveSay('pet');
   }
 
   /* ------------------------------------------------------------------ menus */
 
   private resetWorld() {
+    this.fusion?.reset();
     this.seq = null; this.stop = 0; this.clearInk();
     this.extraEvents.reset(); this.enemyPort.clear(); this.hazards.clear(); this.pickups.clear(); this.companions.reset(); this.boss.clear(); this.calls.reset(); this.items.reset();
     this.clean(); this.mom.root.visible = false; this.mom.shadow.visible = false; this.vfx.clear();
@@ -448,6 +469,7 @@ export class Game {
   }
 
   toTitle() {
+    this.room.setTheme('khach');
     this.resetWorld();
     this.run = null; this.node = null; this.mode = 'classic';
     this.wear(this.save.char);
@@ -462,12 +484,13 @@ export class Game {
 
   private wear(id: string) {
     this.heroId = CHAR[id] ? id : 'ti';
-    dressHero(this.hero, this.heroId);
+    dressHero(this.hero, this.heroId); this.hero.hat(this.mode==='daily'?'none':(this.save.hat??'none'));
     this.hero.root.scale.setScalar(CHAR[this.heroId].scale);
   }
 
   /** Slow look around the flat behind menus. */
   private lounge() {
+    this.room.setTheme('khach');
     this.resetWorld();
     const h = this.hero;
     this.wear(this.run?.char ?? this.save.char); this.items.equip(this.run?.weapon ?? 'broom');
@@ -486,14 +509,15 @@ export class Game {
     this.wear(this.save.char); this.items.equip(this.save.weapon);
     this.snd.ui(); this.refreshSave();
   }
-  buyPerk(id: string) { if (buyPerk(this.save, id)) { this.snd.cash(); this.refreshSave(); } else this.snd.womp(); }
-  buyUnlock(kind: 'char' | 'weapon', id: string) { if (buyUnlock(this.save, kind, id)) { this.snd.fanfare(); this.refreshSave(); } else this.snd.womp(); }
+  buyPerk(id: string) { persist(this.save); if (buyPerk(this.save, id)) { this.snd.cash(); this.refreshSave(); } else this.snd.womp(); }
+  buyUnlock(kind: 'char' | 'weapon', id: string) { persist(this.save); if (buyUnlock(this.save, kind, id)) { this.snd.fanfare(); this.refreshSave(); } else this.snd.womp(); }
   setHelped() { if (!this.save.helped) { this.save.helped = true; this.refreshSave(); } }
   markSeen(ids: string[]) { let changed = false; for (const id of ids) if (!this.save.seen.includes(id)) { this.save.seen.push(id); changed = true; } if (changed) persist(this.save); }
 
   /* ------------------------------------------------------------------ run flow */
 
   startClassic() {
+    this.room.setTheme('khach');
     this.snd.start(); this.snd.setVolume(this.hud.s.volume);
     this.resetWorld();
     this.mode = 'classic'; this.run = null; this.node = null; this.day = 1; this.perks = {}; this.mod = null; this.rival = null;
@@ -549,7 +573,8 @@ export class Game {
     this.save.total.runs++; this.markSeen([this.run.weapon, this.run.char]);
     this.enterRun();
     this.openMap();
-    this.toast(mode === 'daily' ? 'Thử thách hôm nay' : 'Tuần mới bắt đầu', 'Chọn việc cho Thứ Hai');
+    // Map already tells the player to select Monday; do not cover the branching route with a toast.
+    this.set({toast:null});
   }
 
   continueRun() {
@@ -602,7 +627,9 @@ export class Game {
     const run = this.run;
     const ups = run ? run.ups : this.classicUps;
     this.stats = computeStats(ups, run?.relics ?? [], run?.char ?? 'ti', run?.weapon ?? 'broom', this.perks);
+    if(this.mode==='week'){const id=this.save.hat;if(id==='nonla')this.stats.coin*=1.1;if(id==='thau')this.stats.dashCd*=.8;if(id==='noi')this.stats.startShield=true;}
     this.duoSet = new Set(activeDuos(ups).map((d) => d.id));
+    this.fusion.evos=ownedEvos(ups,this.mode==='daily');this.cat.root.scale.setScalar(this.fusion.evos.has('ho')?1.68:1.22);
     this.items.setDurian(this.stats.durian);
     this.set({ ups: { ...ups }, relics: [...(run?.relics ?? [])] });
   }
@@ -612,6 +639,7 @@ export class Game {
     this.resetWorld();
     this.resetRound();
     this.wear(run.char);
+    this.room.setTheme(roomFor(this.node,run));
     this.rng = new Rng(seed);
     this.refreshBuild();
     this.items.equip(run.weapon);
@@ -619,6 +647,7 @@ export class Game {
     this.dayRerolls = this.stats.reroll;
     this.dashLeft = this.stats.dashes;
     if (run.relics.includes('noicom')) run.hp = Math.min(hpMaxOf(run, this.perks), run.hp + 1);
+    const mods=THEMES[this.room.theme].mod;mm={...mm,litter:mm.litter*(mods.litter??1),stain:mm.stain*(mods.stain??1),bunny:mm.bunny*(mods.bunny??1)};
     this.mess.reset(seed, mm);
     this.startAll = this.mess.total;
     this.cat.sit(this.rng.int(0, 3));
@@ -635,7 +664,7 @@ export class Game {
     if (this.mod?.mess) mm = this.mod.mess(mm);
     const seed = rngFor(run, node.id).int(0, 1e9);
     this.setupRound(seed, mm);
-    grade(d);
+    if(this.room.theme==='khach')grade(d); if(d>1)daylight(this.room,d);
     this.time = Math.max(40, 66 + 4 * d + this.stats.time + (this.mod?.time ?? 0) - (run.heat >= 4 ? 10 : 0) + run.timeNext + (node.kind === 'boss' ? 14 : 0));
     run.timeNext = 0;
     this.duration = this.time;
@@ -644,7 +673,7 @@ export class Game {
     this.waveMax = 3 + (d >= 3 ? 1 : 0) + (node.kind === 'elite' ? 1 : 0);
     this.sitRage = this.mod?.rage ?? 1;
     this.ratAt = d >= 2 && this.rng.next() < 0.4 ? this.duration * this.rng.range(0.45, 0.75) : 0;
-    this.sitName = `${DAY_NAMES[d - 1]} · ${NODE_INFO[node.kind].name}`;
+    this.sitName = `${DAY_NAMES[d-1]} · ${THEMES[this.room.theme].name}`;
     this.sitDesc = this.mod ? `${this.mod.icon} ${this.mod.name}: ${this.mod.desc}` : NODE_INFO[node.kind].desc;
     this.set({ phase: 'intro', goal: this.dayGoal, duration: this.duration, day: d, mod: this.mod?.id ?? null, momFight: false, stage: 0, zones: [...this.zoneDone], node: null, choices: [], cap: null, toast: null, card: null, scan: false, report: null });
     this.sync();
@@ -696,7 +725,7 @@ export class Game {
     this.hero.root.scale.setScalar(CHAR[this.heroId].scale);
     this.hero.step = 0; this.hero.prop('broom'); this.hero.go('idle', 0.2); this.vel.set(0, 0, 0);
     this.items.equip(run?.weapon ?? 'broom');
-    this.companions.start(this.stats);
+    this.companions.start(this.stats);this.fusion.start();
     this.calls.reset();
     this.extraEvents.reset();
     this.extraEvents.awardCoins = run ? (n) => this.addCoins(n) : null;
@@ -736,7 +765,7 @@ export class Game {
   }
 
   private showClassicResult(win: boolean, pct: number) {
-    const left = Math.max(0, Math.ceil(this.time)), score = Math.round(this.cleaned * 60 + this.maxCombo * 40 + (win ? 3000 + left * 90 : 0) - this.broken * 250);
+    const left = Math.max(0, Math.ceil(this.time)), score = Math.round(this.cleaned * 60 + this.maxCombo * 40 + this.fusion.styleScore + (win ? 3000 + left * 90 : 0) - this.broken * 250);
     const rank = !win ? 'DÉP' : pct >= 99.5 && left >= 25 && !this.broken ? 'S' : pct >= 99 || left >= 12 ? 'A' : 'B';
     const best = score > this.save.total.bestScore;
     if (best) this.save.total.bestScore = score;
@@ -759,6 +788,7 @@ export class Game {
   endDay() {
     const run = this.run, node = this.node;
     if (!run || !node || this.hud.s.phase !== 'play') return;
+    if(!this.broken)this.fusion.record("nobreak");if(this.time>=12)this.fusion.record("early");
     const d = node.row + 1;
     const early = this.time > 3;
     this.pickups.sweep();
@@ -784,9 +814,10 @@ export class Game {
     if (!pass) { hpLost = 2; run.hp -= hpLost; }
     if (pass && run.relics.includes('daugio') && (node.kind === 'elite' || node.kind === 'boss')) run.hp = Math.min(hpMaxOf(run, this.perks), run.hp + 2);
     if (pass && node.kind === 'boss') run.special = Math.min(2, this.specialCharge + 1); else run.special = this.specialCharge;
+    (run.journal??=[]).push({day:d,kind:node.kind,pass,pct:Math.floor(pct)});
     run.days++; if (pass) run.daysWon++;
     run.cleaned += this.cleaned; run.kills += this.dayKills; run.ults += this.usedUlts; run.broken += this.broken; run.maxCombo = Math.max(run.maxCombo, this.maxCombo);
-    run.score += Math.round(this.cleaned * 40 + this.maxCombo * 30 + (pass ? 1500 + Math.max(0, this.time) * 40 : 0) + this.dayKills * 80);
+    run.score += Math.round(this.cleaned * 40 + this.maxCombo * 30 + this.fusion.styleScore + (pass ? 1500 + Math.max(0, this.time) * 40 : 0) + this.dayKills * 80);
     if (pass && d >= 4) this.ach('thu5');
     if (run.mode === 'daily' && run.daysWon >= 3) this.ach('daily');
     if (run.coins >= 350) this.ach('rich');
@@ -853,6 +884,7 @@ export class Game {
 
   private finishRun(win: boolean) {
     const run = this.run!;
+    if(this.node?.kind==='mom'&&!run.journal?.some(x=>x.day===7))(run.journal??=[]).push({day:7,kind:'mom',pass:win,pct:Math.floor(this.pct())});
     if (win) { run.daysWon++; run.days++; }
     const banked = Math.max(0, Math.round(run.coins * 0.3 + run.daysWon * 14 + (win ? 150 + run.heat * 35 : 0)));
     this.save.bank += banked;
@@ -885,7 +917,7 @@ export class Game {
   nextWeek() {
     const run = this.run;
     if (!run || !this.hud.s.result?.win || run.mode !== 'week') return;
-    run.week++; run.heat = Math.min(8, run.heat + 1);
+    run.journal=[];run.week++; run.heat = Math.min(8, run.heat + 1);
     run.map = makeMap(rngFor(run, 'map'));
     run.at = null; run.path = []; run.days = 0; run.daysWon = 0;
     run.hp = hpMaxOf(run, this.perks);
@@ -912,6 +944,7 @@ export class Game {
   /* ------------------------------------------------------------------ nodes */
 
   private openShop() {
+    this.bargainUsed=false;this.restocks=0;
     const run = this.run!;
     const stock = shopStock(run, rngFor(run, 'shop' + run.at), this.perks.van ?? 0);
     this.set({ phase: 'node', node: { kind: 'shop', shop: stock, outcome: null, quip: this.rng.pick(['"Mua đi con, rẻ nhất xóm!"', '"Bữa nay cô giảm giá tình cảm."', '"Đừng nói mẹ con là cô bán chịu nha."', '"Hàng xách tay từ chợ Bà Chiểu đó."']) } });
@@ -995,7 +1028,7 @@ export class Game {
     this.set({ node: { ...node, outcome }, coins: run.coins, hp: run.hp });
   }
 
-  leaveNode() { if (this.hud.s.phase === 'node') this.openMap(); }
+  leaveNode() { if(this.hud.s.phase==='node'&&this.run&&this.node&&['shop','rest','event'].includes(this.node.kind)&&!this.run.journal?.some(p=>p.day===this.node!.row+1))(this.run.journal??=[]).push({day:this.node.row+1,kind:this.node.kind}); if (this.hud.s.phase === 'node') this.openMap(); }
 
   /* ------------------------------------------------------------------ input */
 
@@ -1004,6 +1037,7 @@ export class Game {
     if (p !== 'play' && p !== 'ult' && p !== 'intro' && p !== 'finale' && p !== 'call' && on) return;
     this.set({ paused: on }); this.input.clear(); this.snd.suspend(on); if (on) this.voice.stop();
   }
+  setLive(v:boolean){ls.set('cod.live',v?'1':'0');this.set({liveOn:v});if(v&&this.fusion.active&&this.mode!=='daily'){this.fusion.livestream.reset();this.fusion.livestream.say('start',true);}}
   setReduce(v: boolean) { ls.set('cod.reduce', v ? '1' : '0'); this.set({ reduce: v }); }
   setVolume(v: number) { ls.set('cod.vol', String(v)); this.set({ volume: v }); this.snd.setVolume(v); this.voice.volume = v; }
   setVoice(v: boolean) { ls.set('cod.voice', v ? '1' : '0'); this.voice.enabled = v; if (v) this.voice.say('Mẹ đây. Dọn nhà đi con.'); else this.voice.stop(); this.set({ voiceOn: v }); }
@@ -1044,6 +1078,7 @@ export class Game {
 
   /** Shared entry for every cinematic. */
   begin(dur: number, end: () => void) {
+    this.fusion?.suspend();
     this.vfx.words.clear(); this.hero.step = 24; this.hero.setAura(0); this.barTo = 0.082; this.input.eatTab = false;
     this.hero.root.scale.setScalar(1);
     this.hero.pos.y = 0;
@@ -1059,6 +1094,7 @@ export class Game {
     h.show(true); h.step = 0; h.wind.set(0, 0, 0); h.light.set(-0.5, 0.55, 0.68).normalize(); h.board.visible = h.canister.visible = false; h.pos.y = 0; h.prop('broom'); h.setAura(0); h.each((m) => { m.uniforms.uAmb.value.set(1, 1, 1); m.uniforms.uFlash.value = 0; });
   }
   resumePlay() {
+    this.fusion?.resume();
     this.set({ phase: 'play', card: null, cap: null }); this.input.clear(); this.input.eatTab = true; this.hero.go('idle', 0.18); this.vel.set(0, 0, 0); this.rig.resume(0.5); this.inv = 0.9;
     this.hero.root.scale.setScalar(CHAR[this.heroId].scale);
     if (this.boss.active) this.mom.root.visible = true;
@@ -1100,12 +1136,13 @@ export class Game {
     this.set({
       time: Math.max(0, Math.ceil(this.time)), rage: Math.floor(this.rage), pct,
       left: s.left[0] === t.nL && s.left[1] === t.nS && s.left[2] === t.nD ? s.left : [t.nL, t.nS, t.nD],
-      combo: this.combo, comboK: Math.round(clamp(this.comboT / this.stats.comboWindow) * 16) / 16, ready: this.rage >= 100, special: this.specialCharge,
+      combo: this.combo, comboK: Math.round(clamp(this.comboT / this.stats.comboWindow) * 16) / 16, ready: this.rage >= (this.fusion?.rageNeed??100), special: this.specialCharge,
       hp: run?.hp ?? 0, hpMax, coins: run?.coins ?? 0, dashes: this.dashLeft, dashMax: this.stats.dashes,
       xp: run ? Math.floor(run.xp) : 0, xpNext: run ? xpNeed(run.level) : 1, level: run?.level ?? 1, shield: this.companions.shieldReady,
       canEarly: !!run && !this.boss.active && pct >= this.dayGoal && !k && this.time > 3, rival: this.rival ? Math.floor(this.rival.pct) : null,
       boss: boss && prev && prev.hp === boss.hp && prev.name === boss.name && prev.max === boss.max ? prev : boss,
       rerolls: this.dayRerolls + (run?.rerolls ?? 0),
+      lensCount:this.fusion?.lensCount??0,
       canPet: s.phase === 'play' && this.petCd <= 0 && !this.cat.running && Math.hypot(this.cat.pos.x - this.hero.pos.x, this.cat.pos.z - this.hero.pos.z) < 1.2,
     });
     return t;
@@ -1117,15 +1154,15 @@ export class Game {
 
   private credit(c: Cleaned) {
     if (!this.run && this.mode !== 'classic') return;
-    const passive = this.passiveDepth > 0;
+    const passive = this.passiveDepth > 0; if(!passive)this.fusion.clean(c.cat);
     this.calls.onClean(c);
-    if (!passive) { this.combo++; this.comboT = this.stats.comboWindow; this.maxCombo = Math.max(this.maxCombo, this.combo); }
+    if (!passive) { this.combo++; this.fusion.comboMilestone(this.combo);if(this.combo%10===0)this.fusion.liveSay('combo'); this.comboT = this.stats.comboWindow; this.maxCombo = Math.max(this.maxCombo, this.combo); }
     if (this.combo >= 30) this.ach('combo30');
     if (!passive && (this.combo === 20 || this.combo === 45)) this.quip('combo');
     this.cleaned++;
     this.total('cleaned', 1);
     if (c.cat === 'dish') this.total('dishes', 1);
-    this.gain((c.cat === 'dish' ? 2.5 : c.w * 3.0) * (1 + Math.min(this.combo, 30) * 0.013) * (passive ? 0.5 : 1));
+    this.gain((c.cat === 'dish' ? 2.5 : c.w * 3.0) * (1 + Math.min(this.combo, 30) * 0.013) * (passive ? 0.5 : 1) * (this.mode==="daily"?1:1+this.fusion.style.rank*.12));
     this.items.clean(1);
     if (this.boss.active) this.boss.onClean(c);
     this.companions.onClean();
@@ -1144,7 +1181,7 @@ export class Game {
   addXp(n: number) {
     const run = this.run;
     if (!run || this.boss.active) return;
-    run.xp += n;
+    run.xp += n*(this.mode==='week'&&this.save.hat==='ga'?1.1:1)*(this.fusion?.fever>0?1.2:1);
     while (run.xp >= xpNeed(run.level)) { run.xp -= xpNeed(run.level); run.level++; this.pickQueue.push('level'); if (this.pickQ <= 0) this.pickQ = 0.35; }
   }
 
@@ -1185,7 +1222,7 @@ export class Game {
       for (let i = 0; i < (e.king ? 8 : 2); i++) this.pickups.spawn('xp', p, e.king ? 3 : 1.5, 1.4);
       if (e.king || this.rng.next() < 0.07) this.pickups.spawn('heart', p);
     }
-    this.combo++; this.comboT = this.stats.comboWindow; this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.combo++; this.fusion.comboMilestone(this.combo);if(this.combo%10===0)this.fusion.liveSay('combo'); this.comboT = this.stats.comboWindow; this.maxCombo = Math.max(this.maxCombo, this.combo);
     if (this.stats.firework) this.booms.push(e.p.clone());
   }
 
@@ -1210,7 +1247,7 @@ export class Game {
   private bump(p: THREE.Vector3, big: boolean) {
     const h = this.hero;
     if (this.inv > 0 || h.act === 'dash' || h.act === 'hurt' || (h.act === 'atk' && this.struck && h.t < ATTACKS[h.combo].cancel)) return;
-    this.knock(p, big);
+    this.fusion.style.drop(38); this.knock(p, big);
   }
   private knock(p: THREE.Vector3, big: boolean) {
     const h = this.hero;
@@ -1251,7 +1288,7 @@ export class Game {
     run.hp = 0;
     this.reason = this.boss.active ? 'mom' : 'faint';
     run.cleaned += this.cleaned; run.kills += this.dayKills; run.broken += this.broken; run.maxCombo = Math.max(run.maxCombo, this.maxCombo);
-    run.score += this.cleaned * 40 + this.maxCombo * 30 + this.dayKills * 80;
+    run.score += this.cleaned * 40 + this.maxCombo * 30 + this.fusion.styleScore + this.dayKills * 80;
     this.hideWorldFx(); this.enemyPort.clear(); this.pickups.clear(); this.companions.reset();
     this.set({ phase: 'finale', tip: false, phone: null, toast: null, boss: null });
     finale(this, false, () => this.finishRun(false));
@@ -1270,6 +1307,7 @@ export class Game {
   }
 
   onParry(n: number) {
+    if(n>0){this.fusion?.contact('parry',42);this.fusion?.event('parry');}
     if (this.run) this.run.parries += n;
     this.total('parries', n);
     this.gain(8 * n);
@@ -1318,6 +1356,7 @@ export class Game {
   private nearestThreat(r: number, yaw: number) {
     let best: THREE.Vector3 | null = null, bs = 1e9;
     for (const e of this.enemyPort.active) {
+      if(e===this.enemyPort.lens)continue;
       const dx = e.p.x - this.hero.pos.x, dz = e.p.z - this.hero.pos.z, d = Math.hypot(dx, dz);
       if (d > r + e.r) continue;
       const a = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw)));
@@ -1350,6 +1389,7 @@ export class Game {
     const tip = new THREE.Vector3(h.pos.x + sx * (i === 2 ? 1.05 : 0.95), 0.1, h.pos.z + cz * (i === 2 ? 1.05 : 0.95));
     if (i === 2) { this.vfx.rings.emit(tip, 1.9 * st.range); this.vfx.puffs.emit(tip, { n: 9, size: 0.25, spread: 0.45, vel: 2.9, up: 0.5, life: 0.62 }); this.snd.smash(); this.rig.shake(0.55); }
     else this.vfx.puffs.emit(tip, { n: n ? 5 : 3, size: 0.15, spread: 0.3, vel: 1.4, up: 0.5, life: 0.45, dir: { x: sx * 2, y: 0, z: cz * 2 } });
+    this.fusion.airStrike(i);this.fusion.webHit(h.yaw,range);this.fusion.kick(h.yaw,range,half,i===2?1.25:1);
     this.items.strike(h.pos, h.yaw, range, Math.max(1.85, half));
     const fwd = new THREE.Vector3(sx, 0, cz);
     const enemies = this.enemyPort.strike(h.pos, fwd, range, Math.max(1, Math.round(dmg)), Math.min(Math.PI, i === 2 ? Math.PI : half));
@@ -1368,10 +1408,11 @@ export class Game {
       }
     }
     if (st.blade && i === 2) {
-      const spread = st.blade >= 5 ? [-0.62, -0.31, 0, 0.31, 0.62] : st.blade >= 3 ? [-0.38, 0, 0.38] : [0];
+      const spread = this.fusion.evos.has('rong')?[0,Math.PI*.5,Math.PI,Math.PI*1.5]:st.blade >= 5 ? [-0.62, -0.31, 0, 0.31, 0.62] : st.blade >= 3 ? [-0.38, 0, 0.38] : [0];
       for (const o of spread) this.blades.push({ p: tip.clone(), d: new THREE.Vector3(Math.sin(h.yaw + o), 0, Math.cos(h.yaw + o)), yaw: h.yaw + o, t: 0, a: 0 });
     }
     if (n || enemies) {
+      this.fusion.contact(i===2?'slam':'sweep',i===2?36:22);if(this.fusion.evos.has('ynghi'))this.passive(()=>this.mess.wash(1));
       this.snd.hit(Math.min(1.15, 0.6 + n * 0.1)); this.hitstop(i === 2 ? 0.09 : Math.min(0.08, 0.044 + n * 0.007)); this.rig.shake(0.24 + Math.min(0.34, n * 0.05)); this.rig.punch(i === 2 ? -2.6 : -1.1);
       hits.slice(0, 4).forEach((p) => { p.y = 0.25; this.vfx.hitFx(p, i === 2 ? 1.2 : 0.9); });
       if (crit) this.vfx.words.emit('CHÍ MẠNG!', { x: tip.x, y: 1.35, z: tip.z }, { h: 0.34, fill: '#ff8a3a', life: 0.55 });
@@ -1409,7 +1450,7 @@ export class Game {
     this.gust = 1.4; this.snd.gust(); this.toast('Gió lùa ban công', 'Giấy bay vào nhà'); this.vfx.words.emit('VÙÙÙ', { x: -2.6, y: 1.6, z: -3 }, { h: 0.7, fill: '#d9f3ff', life: 0.9 });
     for (let i = 0; i < 7; i++) { const it = this.mess.litter(i % 3 ? 'paper' : 'snack', rand(-4.2, -1.2), -3.5, rand(0.5, 1.3)); if (it) { it.st = 'kick'; it.v.set(rand(-1, 3.4), rand(2, 4), rand(3, 7.5)); } }
   }
-  catRun() {
+  catRun() {this.fusion?.event('cat');
     const a = this.cat.at; let b = a; while (b === a) b = this.rng.int(0, PERCH.length - 1);
     const N: [number, number][] = [[-4.3, 2.1], [-1.6, 1.9], [0.9, 0.7], [2.2, -0.9], [5.3, -1.5]], x0 = PERCH[a][0], x1 = PERCH[b][0];
     let via = N.filter(([x]) => x > Math.min(x0, x1) && x < Math.max(x0, x1)); if (x1 < x0) via = via.reverse(); if (!via.length) via = [[x0 < 0 ? -4.3 : 2.2, x0 < 0 ? 2.1 : -0.9]];
@@ -1482,6 +1523,7 @@ export class Game {
   }
 
   choose(i: number) {
+    const preEvos=new Set(this.fusion.evos);
     const c = this.hud.s.choices[i];
     if (!c || this.hud.s.phase !== 'pick') return;
     const u = UP[c.id], run = this.run;
@@ -1505,6 +1547,7 @@ export class Game {
       const ult = ULTS.find((q) => q.group.includes(u.el));
       if (ult && c.isNew && elemCount(ups, ult.group) === 2) this.toast(`Cộng hưởng ${ELEM[u.el].name}`, `${ult.name} hoàn lại 40 Nộ sau khi tung`);
     }
+    const unlocked=EVOS.find(e=>this.fusion.evos.has(e.id)&&!preEvos.has(e.id));if(unlocked){this.toast('Đột phá: '+unlocked.name,unlocked.desc);this.snd.glint();}
     this.checkBuildAch();
     this.afterPick();
   }
@@ -1624,7 +1667,8 @@ export class Game {
     if (h.act === 'hurt' && h.t > 0.4) h.go(moving ? 'run' : 'idle', 0.12);
     if (h.act === 'dash') {
       const k = clamp(1 - (h.t / this.dashD) ** 3); h.pos.addScaledVector(this.dashV, k * dt); this.vel.copy(this.dashV).multiplyScalar(k * 0.45);
-      const n = mess.slide(h.pos, 0.62, st.scoop); if (n) { this.rig.shake(0.2); this.hitstop(0.022 * Math.min(2, n)); }
+      this.fusion.kick(h.yaw,.78,Math.PI,1.25);
+      const n = mess.slide(h.pos,this.fusion.evos.has('thuy')?1.3:.62,st.scoop);if(this.fusion.evos.has('thuy')&&Math.floor(h.t*12)!==Math.floor((h.t-dt)*12)){this.vfx.bubbles(h.pos,5,.8,.06);} if (n) { this.fusion.contact('slide',28);this.rig.shake(0.2); this.hitstop(0.022 * Math.min(2, n)); }
       if (Math.random() < dt * 40) this.vfx.bubbles({ x: h.pos.x, y: 0.12, z: h.pos.z }, 1, 0.2, 0.045);
       if (this.risk(0.5, 4)) return;
       if (h.t >= this.dashD) {
@@ -1651,13 +1695,14 @@ export class Game {
     this.idleT = moving || h.act !== 'idle' ? 0 : this.idleT + dt;
     if (this.idleT > 6) { this.idleT = 0; this.quip('idle'); }
     if (moving) { this.moved += dt; if (this.moved > 0.8) this.learn('move'); }
-    if (can) {
-      if (this.rage >= 100 && I.take('ult', 300)) { this.fire(); return; }
+    if(this.fusion.lensCount){if(I.take("atk")||I.take("jump")||I.take("dash"))this.fusion.flick();}
+    else if (can) {
+      if (this.rage >= (this.fusion?.rageNeed??100) && I.take('ult', 300)) { this.fire(); return; }
       if (I.peek('dash') && this.dashLeft > 0) { I.take('dash'); this.dash(m); }
       else if (I.peek('atk') || (I.isHeld('atk') && h.act !== 'wash' && h.act !== 'dash')) { I.take('atk'); this.attack(m); }
       else if (h.act === 'wash' && I.isHeld('atk')) this.hold = 0.2;
     }
-    const sp = 5.0 * Math.min(1.9, st.speed), running = h.act === 'idle' || h.act === 'run';
+    const sp = 5.0 * Math.min(1.9,st.speed)*(this.mode!=="daily"&&this.fusion.fever>0?1.14:1), running = h.act === 'idle' || h.act === 'run';
     if (running) {
       if (moving) { if (h.act !== 'run') h.go('run', 0.1); h.yaw = dampAng(h.yaw, Math.atan2(m.x, m.y), 16, dt); } else if (h.act !== 'idle') h.go('idle', 0.16);
       h.prop('broom');
@@ -1666,10 +1711,10 @@ export class Game {
     const tx = running && moving ? m.x * sp : 0, tz = running && moving ? m.y * sp : 0, ac = running ? (slippery ? 2.6 : 13) : h.act === 'hurt' ? 5 : 10;
     this.vel.x = damp(this.vel.x, tx, ac, dt); this.vel.z = damp(this.vel.z, tz, ac, dt);
     if (h.act !== 'dash') h.pos.addScaledVector(this.vel, dt);
-    collide(h.pos, 0.27); h.speed = Math.hypot(this.vel.x, this.vel.z);
+    collide(h.pos, 0.27); this.fusion.update(dt,m); h.speed = Math.hypot(this.vel.x, this.vel.z);
     h.wind.set(-this.vel.x * 0.55, 0.3, -this.vel.z * 0.55 + this.gust * 9);
-    if (h.act === 'run') { const f = Math.floor(h.phase * 2); if (f !== this.foot) { this.foot = f; this.snd.step(0.8); if (h.speed > 3.6) { v1.set(h.pos.x, 0.03, h.pos.z); this.vfx.puffs.emit(v1, { n: 1, size: 0.1, spread: 0.08, vel: 0.4, up: 0.5, life: 0.38 }); } } }
-    if (free) h.setFace(this.time < 15 ? 'sweat' : this.rage >= 100 ? 'rage' : this.combo > 0 ? 'fight' : 'calm');
+    if (h.act === 'run'&&h.motionPose==='ground') { const f = Math.floor(h.phase * 2); if (f !== this.foot) { this.foot = f; this.snd.step(0.8); if (h.speed > 3.6) { v1.set(h.pos.x, 0.03, h.pos.z); this.vfx.puffs.emit(v1, { n: 1, size: 0.1, spread: 0.08, vel: 0.4, up: 0.5, life: 0.38 }); } } }
+    if (free) h.setFace(h.motionPose==='hang'?'panic':h.motionPose==='surf'?'happy':this.time < 15 ? 'sweat' : this.rage >= (this.fusion?.rageNeed??100) ? 'rage' : this.combo > 0 ? 'fight' : 'calm');
     // blink while invulnerable after a hit so the player can read it
     const blink = !!run && this.inv > 0 && this.inv < 1.3 && h.act !== 'dash' && Math.floor(this.inv * 13) % 2 === 0;
     if (blink !== this.blinkOn) { this.blinkOn = blink; h.each((m) => { if (m.uniforms.uFlash) m.uniforms.uFlash.value = blink ? 0.5 : 0; }); }
@@ -1697,14 +1742,14 @@ export class Game {
     if (this.doomed) { this.doomed = false; this.faint(); return; }
     if (this.boss.active && this.boss.anger <= 0) { this.momWin(); return; }
 
-    const ready = this.rage >= 100;
+    const ready = this.rage >= (this.fusion?.rageNeed??100);
     if (ready && !this.wasReady) {
       if (!this.manual) { const t = mess.tally(), w = [t.litter, t.stain, t.dish]; this.set({ ult: w.indexOf(Math.max(...w)) }); }
       this.snd.ready(); this.quip('ready', 0.6); this.vfx.rings.emit(h.pos, 1.6, [1, 0.8, 0.25]); this.vfx.words.emit('NỘ!', { x: h.pos.x, y: 2.15, z: h.pos.z }, { h: 0.6, fill: '#ffd426' });
       this.vfx.sparks.emit({ x: h.pos.x, y: 0.8, z: h.pos.z }, { n: 16, k: SP.streak, size: 0.05, vel: 3, up: 5, life: 0.5, c: [1.3, 1, 0.35] });
     }
     this.wasReady = ready;
-    h.setAura(0);
+    if(!this.fusion.fever&&this.fusion.style.rank<3)h.setAura(0);
 
     if (this.pickQ > 0) { this.pickQ -= dt; if (this.pickQ <= 0 && this.pickQueue.length) { this.openPick(this.pickQueue.shift()!); if (this.hud.s.phase !== 'play') return; } }
     this.enemyTick(dt);

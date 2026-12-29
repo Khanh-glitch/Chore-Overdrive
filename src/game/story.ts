@@ -44,8 +44,9 @@ export function intro(g: Game) {
   // the crime scene
   t.at(2.8, () => { g.spdTo = 0; u.uSpdCol.value.set(1, 0.98, 0.94); snd.gust(); });
   t.span(2.8, 3.55, (k) => { rig.shot({ p: [lerp(-2.4, 0.6, k), 1.35, 3.1], l: [lerp(-5.6, 4.4, k), lerp(0.35, 1.0, k), lerp(-0.6, -3.4, k)], f: 54, r: Math.sin(k * Math.PI) * 0.12 }); u.uRad.value = Math.sin(k * Math.PI) * 0.05; }, ease.io3);
-  t.span(3.55, 4.0, (k) => { rig.shot({ p: [lerp(1.7, 1.95, k), 0.62, -1.35], l: [3.95, 1.4, -3.6], f: 44, r: -0.08 }); u.uRad.value = 0; });
-  t.at(3.55, () => { snd.plate(3, 0.2); snd.plate(5, 0.2, 0.08); });
+  // Cut away to the actual culprit: a paw-print, a blink, then back to the hero.
+  t.at(3.55,()=>{g.cat.sit(0);snd.meow();const p=g.cat.pos;fx.words.emit('…?',{x:p.x,y:p.y+.56,z:p.z},{h:.14,fill:'#ffe690',life:.5});});
+  t.span(3.55,4.0,(k)=>{const p=g.cat.pos;rig.shot({p:[p.x+1.18-.12*k,p.y+.47,p.z+1.2],l:[p.x,p.y+.18,p.z],f:42,r:-.04});u.uRad.value=0;});
   // headband
   t.at(4.0, () => { h.pos.set(-1.2, 0, 1.0); h.yaw = 0; h.key(TIE, 0.01); h.setFace('shut'); h.update(0.02); h.wind.set(0, 1, -4); });
   t.span(4.0, 5.0, (k) => rig.shot({ p: rel(g, 0.16, 1.5, lerp(1.3, 0.98, k)), l: rel(g, 0, 1.53, 0), f: 31, r: -0.04 }));

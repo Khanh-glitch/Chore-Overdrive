@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEG, ease, inv, lerp, TAU, type Ease } from '../core/math';
-import { ball, box, build, Part, prism, sheet, tube, type V3 } from '../gfx/geo';
+import { ball, box, build, cyl, lathe, Part, prism, sheet, tube, type V3 } from '../gfx/geo';
 import { atlas, CELL, faceTexture, type FaceOpt } from '../gfx/textures';
 import { caster, charMat, G, LAYER_DYN, lineMat, NOISE, toonMesh } from '../gfx/toon';
 import { band, buildBody, buildHead, lock, scalp, type BodyStyle } from './body';
@@ -213,6 +213,11 @@ export const ATTACKS: Attack[] = [
 const HURT = pose({ hip: [0, -0.12, -0.1], hipR: [-18, 20, 0], spine: [-10, 0, 0], chest: [-12, 0, 0], head: [22, -10, 6], fl: [0.16, 0.06, 0.24, -20, 10], fr: [-0.14, 0, -0.18, 0, -20], hl: [0.42, 1.22, 0.24], hr: [-0.42, 1.2, 0.2], el: [1, -0.4, -0.5], er: [-1, -0.4, -0.5], w: [-0.42, 1.24, 0.24, -80, 30, 0], gr: 1, cl: 0 });
 const WASH = pose({ hip: [0, -0.03, 0.02], hipR: [8, 0, 0], spine: [8, 0, 0], chest: [8, 0, 0], head: [8, 0, 0], hl: [0.09, 1.04, 0.36], hr: [-0.09, 1.02, 0.36], el: [1, -0.5, -0.3], er: [-1, -0.5, -0.3], cl: 0.6, cr: 0.6, hlR: [-40, 0, 0], hrR: [-40, 0, 0], w: [-0.09, 0.98, 0.42, 0, 0, 0] });
 
+const AIR_UP = pose({ hip: [0, 0.04, 0], hipR: [-4, -14, 0], spine: [-4, 0, 0], chest: [-10, 0, 0], head: [-14, 8, 0], fl: [0.13, 0.44, 0.2, 6, 8], fr: [-0.13, 0.2, -0.24, 58, -8], w: [-0.26, 1.5, 0.06, 150, 58, 90], gr: 1, gp: [0.08, -0.3], hl: [0.44, 1.5, 0.12], el: [1, -0.3, -0.4], cl: 0.1 });
+const AIR_DN = pose({ hip: [0, 0, 0], hipR: [10, -10, 0], spine: [6, 0, 0], chest: [2, 0, 0], head: [2, 6, 0], fl: [0.2, 0.24, 0.2, -12, 16], fr: [-0.2, 0.34, -0.16, 40, -18], w: [-0.3, 1.46, -0.04, 200, 34, 90], gr: 1, gp: [0.08, -0.3], hl: [0.5, 1.46, 0], el: [1, -0.4, -0.3], cl: 0 });
+const SURF = pose({ hip: [0.02, -0.25, 0], hipR: [6, 40, 0], spine: [8, 8, 0], chest: [4, 8, 0], head: [-10, -34, 0], fl: [0.2, 0, 0.12, 0, 52], fr: [-0.2, 0, -0.12, 0, 34], kl: [0.7, 0, 0.9], kr: [-0.5, 0, 1], hl: [0.6, 1.16, 0.22], el: [0, -1, -0.4], cl: 0.05, w: [-0.44, 1.02, -0.1, 256, 30, 0], gr: 1, gp: [0.1, -0.1], er: [-0.4, -1, -0.4] });
+const HANG = pose({ hip: [0, 0.02, -0.04], hipR: [28, 0, 0], spine: [-8, 0, 0], chest: [-16, 0, 0], head: [-18, 0, 0], fl: [0.16, 0.34, -0.52, 64, 10], fr: [-0.16, 0.46, -0.42, 78, -10], hl: [0.13, 1.7, 0.05], hr: [-0.13, 1.7, 0.05], el: [1, 0, -0.5], er: [-1, 0, -0.5], cl: 1, cr: 1 });
+
 export const FACES: Record<string, FaceOpt> = {
   calm: { by: -1, open: 0.92 },
   fight: { bi: -5, bo: 3, by: -3, open: 0.86, mouth: 'smirk' },
@@ -231,7 +236,29 @@ export type PropName = 'broom' | 'vac' | 'mop' | 'sponge' | 'rag' | null;
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), qd = new THREE.Quaternion();
 
+const HATS: Record<string, () => Part[]> = {
+  nonla: () => [
+    lathe([[0, 0.27], [0.035, 0.236], [0.34, 0], [0.332, -0.014], [0.03, 0.214], [0, 0.224]], 40, 50).paint(0xf6e6b4, 0xc99f6a),
+    ...([[0.28, 0.049], [0.205, 0.107], [0.128, 0.166]] as const).map(([r, y]) => lathe([[r, y], [r + 0.005, y + 0.005], [r - 0.003, y + 0.01]], 40, 0).paint(0xc9a05c, 0x96693a, { line: 0 })),
+  ].map((q) => q.rot(-7, 0, 0).at(0, 0.186, -0.014)),
+  thau: () => [lathe([[0, 0.14], [0.13, 0.14], [0.155, 0.128], [0.21, 0], [0.245, -0.004], [0.245, -0.018], [0.2, -0.016], [0.145, 0.11], [0, 0.12]], 36, 40).paint(0xe8303a, 0x941a34), lathe([[0.183, 0.06], [0.188, 0.062], [0.184, 0.072], [0.179, 0.07]], 36, 0).paint(0xffd426, 0xd0801a, { line: 0 })].map((q) => q.sc(1.16, 1.66, 1.16).rot(-10, 0, 7).at(0.005, 0.2, -0.02)),
+  noi: () => [
+    lathe([[0, 0.2], [0.125, 0.2], [0.162, 0.17], [0.176, 0.02], [0.184, 0], [0.172, -0.012], [0.16, 0], [0, 0.02]], 34, 40).paint(0xfff8f0, 0xb9a9c4), lathe([[0.176, 0.03], [0.18, 0.034], [0.177, 0.078], [0.172, 0.082]], 34, 0).paint(0xff8f3a, 0xc05a2a, { line: 0.4 }),
+    box(0.08, 0.056, 0.02, 0.008).at(0, 0.052, 0.176).paint(0x2a2433, 0x15101c), ball(0.011, 0.011, 0.006, 10, 8).at(0.02, 0.054, 0.189).paint(0xff4a3c, 0xff4a3c, { line: 0 }), ball(0.011, 0.011, 0.006, 10, 8).at(-0.02, 0.054, 0.189).paint(0xffd426, 0xffd426, { line: 0 }),
+    ...[0, 1, 2].map((i) => ball(0.018, 0.014, 0.018, 10, 6).at(Math.cos(i * 2.1) * 0.09, 0.21, Math.sin(i * 2.1) * 0.09).paint(0x2a2433, 0x15101c)), tube([[0.17, 0.12, 0], [0.24, 0.1, 0.01], [0.27, -0.04, 0.03], [0.2, -0.13, 0.08]], [0.008, 0.008, 0.008, 0.008], { seg: 6, rings: 16 }).paint(0x2a2433, 0x15101c),
+  ].map((q) => q.sc(1.3, 1.24, 1.3).rot(-7, 0, 3).at(0, 0.18, -0.02)),
+  ga: () => [
+    ball(0.17, 0.14, 0.175, 26, 16).at(0, 0.05, 0).paint(0xfffaf0, 0xc4b4d2), ...[0.07, 0, -0.07].map((z, i) => ball(0.022, 0.05 - i * 0.006, 0.04, 12, 10).at(0, 0.2 - i * 0.012, z).paint(0xe8303a, 0x941a34)),
+    tube([[0, 0.05, 0.15], [0, 0.045, 0.21], [0, 0.02, 0.27]], [[0.044, 0.03], [0.034, 0.022], [0.004, 0.004]], { seg: 10, rings: 8, ref: [0, 1, 0] }).paint(0xffa52e, 0xd0681a),
+    ...[1, -1].flatMap((s) => [ball(0.032, 0.036, 0.016, 14, 10).at(s * 0.085, 0.085, 0.138).paint(0xffffff, 0xd8d0ea, { line: 0.6 }), ball(0.012, 0.015, 0.008, 10, 8).at(s * 0.08, 0.082, 0.153).paint(0x160d1b, 0x160d1b, { line: 0 }), ball(0.018, 0.034, 0.012, 10, 8).at(s * 0.018, -0.012, 0.19).paint(0xe8303a, 0x941a34)]),
+  ].map((q) => q.sc(1.3).rot(-8, 0, 0).at(0, 0.215, -0.02)),
+  vuong: () => [
+    lathe([[0.112, -0.012], [0.166, -0.012], [0.168, 0.024], [0.112, 0.026]], 34, 0).paint(0xffd426, 0xd0801a),
+    ...Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU, h = i % 2 ? 0.1 : 0.135; return [cyl(0.035, h, 14).at(Math.cos(a) * 0.138, 0.014, Math.sin(a) * 0.138).paint(0xffffff).cell(CELL.can), ball(0.013, 0.013, 0.013, 10, 8).at(Math.cos(a) * 0.138, 0.03 + h, Math.sin(a) * 0.138).paint(0xe0263a, 0x8f1530)]; }).flat(),
+  ].map((q) => q.sc(1.16).rot(-7, 0, 4).at(0, 0.215, -0.018)),
+};
 export class Hero {
+  private hats: Record<string, THREE.Group> = {};private crush:[number,number]=[1,1];
   rig = new Rig(D);
   root = this.rig.root;
   pos = this.rig.root.position;
@@ -253,6 +280,8 @@ export class Hero {
   faceName = '';
   cur = pose({});
   private tgt = pose({});
+  private airPose=pose({});
+  motionPose: "ground"|"air"|"surf"|"hang"|"land"="ground"; motionV=0; private motionBlend=0;
   private from = pose({});
   private blend = 1;
   private blendDur = 0.12;
@@ -313,6 +342,7 @@ export class Hero {
     this.props.mop = prop(mopParts());
     this.props.sponge = prop(spongeParts());
     this.props.rag = prop([box(0.34, 0.03, 0.2, 0.012, 3).rot(90, 0, 0).at(0, 0, 0.0).paint(0xdff2ff, 0x8ba4d2).folds(0.2, [40, 30, 30])]);
+    for (const k in HATS) { this.hats[k] = prop(HATS[k]()); this.hats[k].visible = false; rig.b.head.add(this.hats[k]); }
     for (const k in this.props) { this.props[k].visible = false; rig.weapon.add(this.props[k]); }
     this.board = prop(boardParts());
     this.canister = prop(canisterParts());
@@ -328,6 +358,7 @@ export class Hero {
     this.prop('broom');
   }
 
+  hat(id: string) { this.crush = ({ nonla: [0.94, 0.8], thau: [0.86, 0.66], noi: [0.78, 0.55], ga: [0.78, 0.55] } as Record<string, [number, number]>)[id] ?? [1, 1]; for (const k in this.hats) this.hats[k].visible = k === id; }
   prop(n: PropName) { for (const k in this.props) this.props[k].visible = k === n; this.props.broom.scale.setScalar(1); }
   /** Special cinematics may grow the actual rig-attached broom. Grip positions
    * remain on the same shaft axis, and any ordinary prop change resets it. */
@@ -386,6 +417,17 @@ export class Hero {
       this.blend = Math.min(1, this.blend + dt / this.blendDur);
       mix(this.cur, this.from, T, ease.out2(this.blend));
     } else this.cur.set(T);
+    // B's authored off-ground silhouettes. Overlay pose only during free locomotion, never replace Main action timing.
+    const movingToy=this.motionPose!=='ground'&&(this.act==='idle'||this.act==='run');
+    this.motionBlend=lerp(this.motionBlend,movingToy?1:0,Math.min(1,dt*18));
+    if(movingToy||this.motionBlend>.001){
+      const A=this.airPose;
+      if(this.motionPose==='surf'){A.set(SURF);A[1]+=Math.sin(this.clock*7)*.025;A[5]=Math.sin(this.clock*7)*4;}
+      else if(this.motionPose==='hang'){A.set(HANG);A[19]+=Math.sin(this.clock*14)*.04;A[24]-=Math.sin(this.clock*14)*.04;}
+      else if(this.motionPose==='land')A.set(A3b);
+      else mix(A,AIR_UP,AIR_DN,inv(2.4,-3.2,this.motionV));
+      if(this.act==='idle'||this.act==='run')mix(this.cur,this.cur,A,this.motionBlend);
+    }
     this.root.rotation.y = this.yaw;
     this.rig.apply(this.cur);
     this.secondary(dt);
@@ -412,7 +454,7 @@ export class Hero {
       this.hairA += this.hairV * Math.min(dt, 0.03);
       this.lastV.copy(v1);
     }
-    b.hair.scale.set(1 + this.hairA * 0.05, 1 - Math.max(-1.6, Math.min(1.6, this.hairA)) * 0.09, 1 + this.hairA * 0.05);
+    const [hx,hy]=this.crush; b.hair.scale.set((1 + this.hairA * 0.05) * hx, (1 - Math.max(-1.6, Math.min(1.6, this.hairA)) * 0.09) * hy, (1 + this.hairA * 0.05) * hx);
 
     b.head.getWorldQuaternion(qd);
     const back = v2.set(0, -0.28, -1).normalize().applyQuaternion(qd), side = v3.set(1, 0, 0).applyQuaternion(qd);

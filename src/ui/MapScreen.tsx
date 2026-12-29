@@ -1,3 +1,4 @@
+import {THEMES,roomFor} from '../fusion/catalog';
 import { useEffect, useState } from 'react';
 import { CHAR, HEAT } from '../game/data/loadout';
 import { DAY_NAMES } from '../game/data/lines';
@@ -31,7 +32,7 @@ export function MapScreen({ s, game }: { s: Hud; game: Game }) {
   }, [sel, s.available, game]);
 
   return (
-    <section className="absolute inset-0 z-10 flex gap-3 overflow-auto p-[clamp(8px,1.8vw,22px)] max-lg:flex-col short:!flex-row short:gap-2 short:p-1.5" aria-label="Lịch tuần">
+    <section className="comic-week-map absolute inset-0 z-10 flex gap-3 overflow-auto p-[clamp(8px,1.8vw,22px)] max-lg:flex-col short:!flex-row short:gap-2 short:p-1.5" aria-label="Lịch tuần">
       <div className="panel oly flex min-h-[420px] min-w-0 flex-1 flex-col short:min-h-0" style={{ animation: 'rise .3s both' }}>
         <header className="flex flex-wrap items-center justify-between gap-2 border-b-[4px] border-ink bg-alarm px-4 py-2 text-paper short:px-2 short:py-0.5">
           <h2 className="font-display text-[clamp(20px,3.4vh,32px)] leading-tight short:text-[16px]">📅 LỊCH TUẦN {run.week}{run.mode === 'daily' ? ' · THỬ THÁCH' : ''}</h2>
@@ -53,13 +54,15 @@ export function MapScreen({ s, game }: { s: Hud; game: Game }) {
               </svg>
               {all.map((n) => {
                 const ni = NODE_INFO[n.kind], avail = s.available.includes(n.id), done = run.path.includes(n.id), here = run.at === n.id;
+                const physical=['clean','elite','boss','mom'].includes(n.kind), room=THEMES[roomFor(n,run)];
                 const big = n.kind === 'mom' || n.kind === 'boss';
                 return (
-                  <button key={n.id} type="button" disabled={!avail} onClick={() => setSel(n.id)} onDoubleClick={() => avail && game.enterNode(n.id)} aria-label={`${DAY_NAMES[n.row]}: ${ni.name}`}
-                    className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[4px] border-ink shadow-[3px_4px_0_#0d0a14] transition-transform ${big ? 'size-[70px] text-[34px] short:size-[48px] short:text-[22px]' : 'size-[54px] text-[26px] short:size-[36px] short:text-[18px]'} ${avail ? 'hover:scale-110' : ''} ${sel === n.id ? 'scale-[1.18] ring-4 ring-glove' : ''} ${!avail && !done ? 'opacity-75' : ''}`}
-                    style={{ ...pos(n, run.map[n.row].length), background: done ? '#e9dfcf' : ni.col, animation: avail && sel !== n.id ? 'ring-pulse 1.2s infinite' : undefined }}>
+                  <button key={n.id} type="button" disabled={!avail} onClick={() => setSel(n.id)} onDoubleClick={() => avail && game.enterNode(n.id)} title={physical?room.name+" · "+ni.desc:ni.desc} aria-label={`${DAY_NAMES[n.row]}: ${ni.name}`}
+                    className={`${physical?"comic-map-door":""} absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[4px] border-ink shadow-[3px_4px_0_#0d0a14] transition-transform ${big ? 'size-[70px] text-[34px] short:size-[48px] short:text-[22px]' : 'size-[54px] text-[26px] short:size-[36px] short:text-[18px]'} ${avail ? 'hover:scale-110' : ''} ${sel === n.id ? 'scale-[1.18] ring-4 ring-glove' : ''} ${!avail && !done ? 'opacity-75' : ''}`}
+                    style={{ ...pos(n, run.map[n.row].length), borderRadius:physical?"6px 6px 2px 2px":undefined,borderBottomColor:physical&&!done?room.col:undefined,background:done?"#e9dfcf":physical?room.col:ni.col, animation: avail && sel !== n.id ? 'ring-pulse 1.2s infinite' : undefined }}>
                     <span style={{ animation: avail ? 'wiggle 1.4s infinite' : undefined }} className={done ? 'opacity-40 grayscale' : ''}>{n.kind === 'boss' && n.boss ? BOSS_ICON[n.boss] : ni.icon}</span>
-                    {done && <span className="absolute -bottom-1 -right-1 text-[20px]">✅</span>}
+                     {physical&&!done&&!big&&<span className="fusion-room-tab" style={{background:room.col}}>{room.ic}</span>}
+                    {physical&&!done&&<i className="comic-doorknob"/>}{done && <span className="absolute -bottom-1 -right-1 text-[20px]">✅</span>}
                     {here && <span className="absolute -top-8"><Portrait id={run.char} size={32} /></span>}
                     {n.mod && !done && <span className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border-2 border-ink bg-paper text-[13px]" title={MOD[n.mod].name}>{MOD[n.mod].icon}</span>}
                   </button>
@@ -75,6 +78,7 @@ export function MapScreen({ s, game }: { s: Hud; game: Game }) {
               <div className="min-w-[200px] flex-1">
                 <h3 className="font-display text-[18px] leading-tight">{DAY_NAMES[current.row]} · {info.name}{current.boss ? `: ${BOSS[current.boss]}` : ''}</h3>
                 <p className="text-[13px] font-bold leading-snug short:text-[11px]">{info.desc}</p>
+                {['clean','elite','boss','mom'].includes(current.kind)&&<b className="fusion-door" style={{borderColor:THEMES[roomFor(current,run)].col}}>{THEMES[roomFor(current,run)].ic} {THEMES[roomFor(current,run)].name}</b>}
                 {current.mod && <p className="text-[12px] font-extrabold text-pen">{MOD[current.mod].icon} {MOD[current.mod].name}: {MOD[current.mod].desc}</p>}
               </div>
               {s.available.includes(current.id) && <button type="button" className="btn text-[20px]" onClick={() => game.enterNode(current.id)} autoFocus><span>{current.kind === 'mom' ? 'Mở cửa…' : 'Vào việc!'}</span></button>}
@@ -98,6 +102,7 @@ export function MapScreen({ s, game }: { s: Hud; game: Game }) {
           <div className="flex justify-between text-[11px] font-extrabold"><span>Cấp {run.level}</span><span>{Math.floor(run.xp)}/{xpNeed(run.level)} KN</span></div>
           <div className="h-2.5 border-2 border-ink bg-ink/15"><div className="h-full bg-[#4fd2e8]" style={{ width: `${Math.min(100, (run.xp / xpNeed(run.level)) * 100)}%` }} /></div>
         </div>
+        {current&&info&&<section data-donor-door="zip3" className="donor-door-preview">{['clean','elite','boss','mom'].includes(current.kind)?<><div className="relative w-full border-[6px] border-b-0 border-ink px-3 pb-3 pt-3 text-center" style={{background:THEMES[roomFor(current,run)].col}}><span className="pointer-events-none absolute inset-[9px] border-[3px] border-ink/35" aria-hidden/><span className="absolute right-4 top-1/2 size-4 rounded-full border-[3px] border-ink bg-glove" aria-hidden/><span className="relative mx-auto block w-[88%] -rotate-1 border-[3px] border-ink bg-paper px-2 pb-1.5 pt-1 text-ink"><b className="font-display block text-[clamp(16px,1.65vw,22px)] font-normal leading-tight">{THEMES[roomFor(current,run)].name}</b><span className="block text-[12.5px] leading-tight">{THEMES[roomFor(current,run)].note}</span></span><span className="sticker relative my-[1.2vh] block text-[clamp(36px,7.6vh,70px)] leading-none">{THEMES[roomFor(current,run)].ic}</span><span className="relative mx-auto mt-1 block w-[86%] rotate-[1.4deg] bg-[#fff2a8] px-3 pb-2 pt-1.5 text-ink shadow-[3px_3px_0_rgb(13_10_20/.5)]"><b className="block text-[14.5px] font-extrabold leading-tight">{current.mod?MOD[current.mod].icon+' '+MOD[current.mod].name:info.icon+' '+info.name}</b><span className="mt-0.5 block text-[12.5px] leading-snug">{current.mod?MOD[current.mod].desc:info.desc}</span></span></div><div className="w-full border-[4px] border-ink bg-[#7a4a34] px-2 py-1.5 text-[14px] font-extrabold leading-tight text-paper text-center">{info.icon} {info.name}</div></>:<section className="comic-destination"><small>ĐỊA ĐIỂM ĐÃ CHỌN</small><b>{info.name}</b><p>{info.desc}</p></section>}</section>}
         <div className="scroll-y min-h-0 flex-1 overflow-visible short:hidden">
           <h4 className="mb-1 text-[12px] font-extrabold uppercase opacity-70">Đồ nghề đang có</h4>
           <BuildStrip ups={s.ups} relics={s.relics} size={36} tip="down" />

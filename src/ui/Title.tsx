@@ -1,56 +1,40 @@
-import { useState } from 'react';
-import { DAY_NAMES, TIPS } from '../game/data/lines';
-import type { Game, Hud } from '../game/game';
-import { todayKey } from '../game/rogue/run';
-import { Coin, Portrait, sw } from './kit';
-import { MenuPanel, type Panel } from './Menus';
-
-export function Title({ s, game }: { s: Hud; game: Game }) {
-  const [panel, set] = useState<Panel | null>(null);
-  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
-  const saved = s.save.run;
-  const savedRow = saved?.at ? Math.min(7, Number(saved.at.split('-')[0]) + 2) : 1;
-  const daily = s.save.daily[todayKey()];
-  const open = (p: Panel) => { game.setHelped(); set(p); };
-  const menu: [Panel, string, string][] = [['perks', '💪', 'Tu Luyện'], ['wardrobe', '🎒', 'Tủ Đồ'], ['ach', '📜', 'Bằng Khen'], ['codex', '📖', 'Sổ Tay'], ['help', '❓', 'Cách chơi'], ['settings', '⚙️', 'Cài đặt']];
-  return (
-    <section className="absolute inset-0 z-10 flex flex-col justify-between overflow-y-auto p-[clamp(14px,3vw,44px)]">
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-[58%] bg-gradient-to-r from-ink/55 to-transparent max-sm:w-full" />
-      <div className="relative">
-        <h1 className="font-display inked leading-[0.88] text-paper text-[clamp(40px,min(8vw,13vh),128px)]" style={sw(14)}>
-          <span className="slant block">MOM'S</span>
-          <span className="slant block">COMING <span className="text-glove">HOME</span></span>
-        </h1>
-        <p className="font-display slant mt-[1.2vh] inline-block bg-alarm px-[0.55em] pb-[0.2em] pt-[0.14em] text-[clamp(17px,min(2.8vw,4.4vh),40px)] leading-none text-paper shadow-[5px_5px_0_#0d0a14]">CHORE OVERDRIVE</p>
-        <p className="inked mt-[1.4vh] max-w-[38ch] text-[clamp(13px,2vh,17px)] font-extrabold leading-snug short:hidden" style={sw(4)}>Bản roguelite: sống sót 7 ngày dọn nhà. Chủ Nhật, đối mặt trùm cuối — MẸ.</p>
-      </div>
-
-      <div className="relative mt-3 flex w-[min(440px,100%)] flex-col gap-2.5 short:mt-1 short:gap-1.5">
-        <div className="flex items-stretch gap-2.5">
-          {saved ? (
-            <button type="button" className="btn flex-1 text-left text-[clamp(17px,2.8vh,24px)]" onClick={() => game.continueRun()} autoFocus>
-              <span className="flex items-center gap-3"><Portrait id={saved.char} size={40} />Tiếp tục tuần {saved.week}<br />· {DAY_NAMES[Math.min(6, savedRow - 1)]}</span>
-            </button>
-          ) : (
-            <button type="button" className="btn flex-1 text-left text-[clamp(19px,3.2vh,28px)] short:!py-2" onClick={() => open('setup')} autoFocus><span>🗓️ Tuần Lễ Sinh Tồn</span></button>
-          )}
-          {saved && <button type="button" className="btn-sm text-[13px]" onClick={() => open('setup')}>Tuần mới</button>}
-        </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" className="btn-sm py-2.5 text-left text-[clamp(13px,2vh,16px)]" onClick={() => game.startClassic()}>⏱️ <span className="font-display">3 Phút Huyền Thoại</span><span className="block text-[11px] opacity-70 short:hidden">Bản gốc: đạt 95% trước khi mẹ về</span></button>
-          <button type="button" className="btn-sm !bg-[#ffe9a0] py-2.5 text-left text-[clamp(13px,2vh,16px)]" onClick={() => game.startWeek('daily')}>🎲 <span className="font-display">Thử Thách Hôm Nay</span><span className="block text-[11px] opacity-70 short:hidden">{daily != null ? `Kỷ lục hôm nay: ${daily} ngày` : 'Cùng 1 lịch cho cả xóm'}</span></button>
-        </div>
-        <nav className="grid grid-cols-6 gap-1.5 max-sm:grid-cols-3" aria-label="Menu phụ">
-          {menu.map(([p, i, n]) => <button key={p} type="button" className="btn-sm flex flex-col items-center !px-1 !py-1.5 text-[11px] short:!py-0.5 short:text-[10px]" onClick={() => open(p)}><span className="text-[20px]">{i}</span>{n}</button>)}
-        </nav>
-        <p className="inked mt-1 text-[12px] font-extrabold max-sm:hidden short:hidden" style={sw(4)}>💡 {tip}</p>
-      </div>
-
-      <div className="absolute right-[clamp(12px,2.4vw,34px)] top-[clamp(12px,2.4vw,30px)] flex flex-col items-end gap-2">
-        <span className="chip text-[16px]"><Coin size={18} /> <span className="tabular-nums">{s.save.bank}</span></span>
-        {s.save.total.runs > 0 && <span className="chip text-[12px] max-sm:hidden">🏆 {s.save.total.wins} tuần thắng · 📜 {s.save.ach.length}</span>}
-      </div>
-      {panel && <MenuPanel panel={panel} s={s} game={game} close={() => set(null)} />}
-    </section>
-  );
+import {useState} from 'react';
+import {DAY_NAMES, TIPS} from '../game/data/lines';
+import {WEAPON} from '../game/data/loadout';
+import {ACHIEVEMENTS} from '../game/data/achievements';
+import type {Game,Hud} from '../game/game';
+import {todayKey} from '../game/rogue/run';
+import {MenuPanel,type Panel} from './Menus';
+import {Key,sw} from './kit';
+// ZIP2 title shell and animated stamp; canonical four modes, ZIP1 utility glyph buttons.
+const Glyph=({d,className=''}:{d:string;className?:string})=><svg viewBox="0 0 24 24" className={`fill-none stroke-current ${className}`} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d}/></svg>;
+export function Title({s,game}:{s:Hud;game:Game}){
+ const [panel,set]=useState<Panel|null>(null),[tip]=useState(()=>TIPS[Math.floor(Math.random()*TIPS.length)]);
+ const saved=s.save.run,row=saved?.at?Math.min(7,Number(saved.at.split('-')[0])+2):1,daily=s.save.daily[todayKey()];
+ const open=(p:Panel)=>{game.setHelped();set(p)};
+ const goTower=()=>{location.hash=location.hash.includes('qa')?'tower-qa':'tower';location.reload()};
+ const nav:[Panel,string,string,string][]=[
+  ['perks','Heo đất',s.save.bank+' xu','M4 10h16v10H4zM3 10l2-6h14l2 6M9 20v-6h6v6'],
+  ['wardrobe','Tủ Đồ',WEAPON[s.save.weapon].name,'M14 3 9 12M7 11l6 3-2 7H3zM6 15l-1 6M9 16l-1 5'],
+  ['codex','Sổ Tay','Công thức & quái','M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM5 18h14M9 7h6M9 11h6'],
+  ['ach','Bằng Khen',`${s.save.ach.length}/${ACHIEVEMENTS.length} giấy khen`,'M4 4h16v14H4zM8 8h8M8 12h8M10 18l-1 4 3-2 3 2-1-4'],
+  ['help','Cách chơi','Hướng dẫn','M9 8a3 3 0 0 1 6 0c0 2-3 3-3 5M12 17h.1'],
+  ['settings','Cài đặt','Âm thanh & màn hình','M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4'],
+ ];
+ return <section className="absolute inset-0 z-10 overflow-y-auto donor-b-title" data-donor-title="zip2"><div className={"flex min-h-full flex-col justify-end p-[clamp(16px,3.400vw,48px)] max-sm:justify-between max-sm:pt-[max(20px,env(safe-area-inset-top))] [@media(max-height:480px)]:py-3"+(panel==="setup"?" invisible":"")}>
+  <div className="relative w-fit"><h1 aria-label="Mom's Coming Home" className="font-display inked leading-[0.9] text-paper text-[clamp(46px,min(9vw,13vh),132px)] max-sm:text-[15vw]" style={sw(15)}><span className="slant block">MOM'S</span><span className="slant block">COMING</span><span className="slant block text-glove">HOME</span></h1><div className="burst-badge absolute -right-[clamp(20px,5vw,84px)] bottom-[4%] grid size-[clamp(92px,17vh,150px)] place-items-center text-center" style={{animation:"wobble 2.400s infinite ease-in-out"}}><span className="font-display leading-[1.050] text-paper text-[clamp(12px,2.350vh,21px)]">BẢN MỚI<br/><span className="text-glove">7 NGÀY</span><br/>SỢ MẸ</span></div></div>
+  <div>
+   <p className="font-display slant mt-[1.300vh] inline-block bg-alarm px-[0.55em] pb-[0.22em] pt-[0.16em] text-[clamp(18px,min(3vw,4.400vh),42px)] leading-none text-paper shadow-[5px_5px_0_#0d0a14]">CHORE OVERDRIVE</p>
+   <p className="inked mt-[1.8vh] max-w-[44ch] text-[clamp(14px,2.150vh,18px)] font-extrabold leading-snug [@media(max-height:480px)]:hidden" style={sw(5)}>Mỗi ngày mẹ đi vắng một lát. Mỗi ngày căn hộ thành bãi chiến trường. Bạn có một cây chổi và phải giữ cái mông.</p>
+   <div className="mt-[2.200vh] flex flex-wrap items-center gap-x-5 gap-y-4">
+    <button type="button" className="btn text-[clamp(19px,3.200vh,30px)]" onClick={()=>saved?game.continueRun():open('setup')} autoFocus><span>{saved?'Tiếp tục tuần '+saved.week:'Tuần Lễ Sinh Tồn'}{saved&&<small className="font-sans ml-2 text-[.62em] font-extrabold">{DAY_NAMES[Math.min(6,row-1)]}</small>}</span></button>
+    {saved&&<button type="button" className="btn btn-alt text-[clamp(14px,2.150vh,19px)]" onClick={()=>open('setup')}><span>Tuần mới</span></button>}
+    <button type="button" className="btn btn-alt text-[clamp(14px,2.150vh,19px)]" onClick={()=>game.startClassic()}><span>3 Phút Huyền Thoại</span></button>
+    <button type="button" className="btn btn-alt text-[clamp(14px,2.150vh,19px)]" onClick={()=>game.startWeek('daily')}><span>Thử Thách Hôm Nay{daily!=null&&<small className="font-sans ml-2 text-[0.72em] font-extrabold">{daily} ngày</small>}</span></button>
+    <button type="button" className="btn btn-alt text-[clamp(14px,2.150vh,19px)]" onClick={goTower}><span>Leo Tháp Chung Cư</span></button>
+   </div>
+   <nav className="mt-[2vh] flex flex-wrap gap-2.5" aria-label="Menu phụ">{nav.map(([p,n,t,ic])=><button key={p} type="button" onClick={()=>open(p)} className="flex items-center gap-2.5 border-[3px] border-ink bg-paper py-1.5 pl-2 pr-3.5 text-left text-ink shadow-[4px_4px_0_#0d0a14] transition-transform hover:-translate-y-1"><span className="grid size-9 place-items-center bg-ink text-glove"><Glyph d={ic} className="size-6"/></span><span><b className="block text-[14px] font-extrabold leading-tight">{n}</b><span className="block text-[12px] leading-tight text-ink/75">{t}</span></span></button>)}</nav>
+   <ul className="mt-[1.4vh] flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-extrabold pointer-coarse:hidden [@media(max-height:640px)]:hidden">{([[['W','A','S','D'],'chạy'],[['J'],'quét (chuột trái)'],[['Space'],'lướt (chuột phải)'],[['C'],'nhảy'],[['R'],'Ultimate']] as const).map(([ks,t])=><li key={t} className="flex items-center gap-1.5">{ks.map(x=><Key key={x}>{x}</Key>)}<span className="inked ml-1" style={sw(4)}>{t}</span></li>)}<li className="inked text-glove" style={sw(4)}>{tip}</li></ul>
+  </div>
+ </div>{panel&&<MenuPanel panel={panel} s={s} game={game} close={()=>set(null)}/>}</section>;
 }

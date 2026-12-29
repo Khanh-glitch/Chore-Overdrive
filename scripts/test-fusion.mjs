@@ -1,0 +1,32 @@
+/* Offline deterministic model tests. No browser or real localStorage is touched. */
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {bundle,base,daily} from './logic-module.mjs';
+const root=fileURLToPath(new URL('..',import.meta.url));
+const c=await bundle(root,[...base,['e','fusion/evolutions'],['f','fusion/catalog'],['y','fusion/style'],['t','tower/game/meta'],['tower','tower/game/floors']]);
+const db=new Map();globalThis.localStorage={getItem:k=>db.has(k)?db.get(k):null,setItem:(k,v)=>db.set(k,String(v))};
+const save=()=>c.s.loadSave(),put=s=>c.s.persist(s),key=c.s.FUSION_KEY;
+let n=0;function test(name,fn){db.clear();fn();console.log('ok',++n,name)}
+test('Main roster, tools, 36 items, 6 duos and 17 relics',()=>{assert.deepEqual([c.l.CHARS.length,c.l.WEAPONS.length,c.u.UPGRADES.length,c.u.DUOS.length,c.g.RELICS.length],[4,6,36,6,17])});
+const dailySources={
+ '2026-12-18':'329803385352ccb434a7b34794d37e18b278aec0d6a0397296301631050d85f3',
+ '2026-12-29':'a107abed6cbbff9c9afb7ed4f60e6bcfd17dc40fd226f624290d56165e862aed',
+ '2027-01-01':'7145b45099d1743fe47d21b38bfcb2d14d3809c8c13194414c6b96bbc4c3a4e1',
+ '2027-06-30':'cf2dab60a056cf06c6dbc5d7ecda1208fbd56729a8beb14ecbd351d2a0eb8cff',
+};
+for(const [date,pinned] of Object.entries(dailySources))test('Daily '+date+' = baseline b0a1e7f (roster, weapon, map, starting items, HP, sample draft and shop, no account perks)',()=>{const s=save();s.perks={mau:3,khoi:3};s.hat='ga';const v=daily(c,date,s);assert.equal(createHash('sha256').update(JSON.stringify(v)).digest('hex'),pinned)});
+test('500 seeds: all map nodes reachable and can reach Mother; includes six real room IDs with stable assignment',()=>{const ids=new Set();for(let i=0;i<500;i++){const r=c.r.newRun('week',i*937773-169,'ti','broom',0,save());let reach=new Set([r.map[0][0].id]);for(const row of r.map){assert.equal(row.every(x=>reach.has(x.id)),true);for(const x of row){const a=c.f.roomFor(x,r);assert.equal(a,c.f.roomFor(x,r));ids.add(a);x.next.forEach(y=>reach.add(y));}}let back=new Set(['6-0']);for(const row of [...r.map].reverse())for(const x of row){if(x.kind!=='mom')assert.equal(x.next.some(id=>back.has(id)),true);back.add(x.id)}}assert.equal(ids.size,6)});
+test('eight attached recipes, each needs both owned ingredients at required rank; no Daily mutation',()=>{const ids=new Set;for(const e of c.e.EVOS){assert.equal(ids.has(e.id),false);ids.add(e.id);const u={};for(const id of e.pair){assert.ok(c.u.UP[id]);u[id]=Math.min(2,c.u.UP[id].max)}assert.ok(c.e.ownedEvos(u).has(e.id));const t={...u,[e.pair[0]]:u[e.pair[0]]-1};assert.equal(c.e.ownedEvos(t).has(e.id),false);assert.equal(c.e.ownedEvos(u,true).size,0)}assert.equal(ids.size,8)});
+test('variety ranks faster than spam; idle decays; events only use legal IDs and positions',()=>{const a=new c.y.Style,b=new c.y.Style;for(let i=0;i<9;i++){a.add('sweep',40);b.add(['sweep','parry','slide'][i%3],40)}assert.ok(b.v>a.v);const before=b.v;for(let i=0;i<400;i++)b.update(.02);assert.ok(b.v<before);assert.equal(new Set(c.f.ORDERS.map(x=>x.id)).size,11);for(const o of c.f.ORDERS)assert.ok(Number.isFinite(o.x+o.z)&&o.hold>0)});
+test('Tower replacement doors and bosses remain native to Tower, rather than replacing the Week graph',()=>{for(let f=2;f<=20;f++){const d=c.tower.doorsFor(new c.m.Rng(f),f,'khach');assert.equal(d.length,3);assert.equal(new Set(d.map(x=>x.reward)).size,3);assert.ok(d.every(x=>x.theme in c.tower.THEMES&&x.mut in c.tower.MUTS))}assert.deepEqual([3,5,8].map(c.tower.bossOf),['robo','queen','pile'])});
+const make=(s,seed)=>c.r.newRun('week',seed,'na','mop',2,s);
+test('one-way legacy import does not mutate original; existing Fusion always preferred',()=>{const old=save();old.bank=345;old.run=make(old,123);old.run.coins=73;const str=JSON.stringify(old);db.set('mch-overdrive-v3',str);const s=save();assert.equal(s.run.char,'na');assert.equal(s.run.coins,73);s.bank++;put(s);assert.equal(db.get('mch-overdrive-v3'),str);assert.equal(save().bank,346);assert.ok(db.has(key))});
+test('wallet + unlocks + run progress survive untouched refresh in older tab',()=>{const a=save();a.bank=345;a.run=make(a,201);put(a);const b=save();b.bank+=17;b.tower={best:97};b.hats=['none','ga'];b.run.path.push('0-0');put(b);put(a);const s=save();assert.equal(s.bank,362);assert.equal(s.tower.best,97);assert.ok(s.hats.includes('ga'));assert.deepEqual(s.run.path,['0-0'])});
+test('two sequential stale deltas preserve all-earned wallet and independent counters',()=>{const a=save();a.bank=100;put(a);const b=save();a.bank+=10;a.total.parries+=2;put(a);b.bank-=8;b.total.events+=1;put(b);const z=save();assert.equal(z.bank,102);assert.equal(z.total.parries,2);assert.equal(z.total.events,1)});
+test('old finish cannot kill replacement Week, old progress cannot resurrect finished Week',()=>{const a=save();a.run=make(a,463);put(a);const b=save();b.run=make(b,920);put(b);a.run=null;put(a);assert.equal(save().run.seed,920);const d=save(),e=save();d.run=null;put(d);e.run.path=['0-0'];put(e);assert.equal(save().run,null)});
+test('intentional abandonment by current owner still clears checkpoint',()=>{const z=save();z.run=make(z,91);put(z);z.run=null;put(z);assert.equal(save().run,null)});
+test('Tower awards/cosmetics have single wallet and isolated checkpoint',()=>{const a=save();a.bank=100;a.run=make(a,407);a.run.coins=73;a.run.path=['0-0'];put(a);const t=new c.t.Meta;t.put({best:97,phieu:117});assert.equal(save().bank,117);assert.ok(t.gear('hat','ga'));assert.equal(save().bank,101);assert.ok(t.gear('hat','ga'));assert.equal(save().bank,101);put(a);assert.deepEqual(save().run,a.run);assert.equal(save().tower.best,97);assert.equal(save().hat,'ga');assert.equal(save().bank,101)});
+test('insufficient funds reject purchase and leave checkpoint intact',()=>{const s=save();s.bank=1;s.run=make(s,88);put(s);const t=new c.t.Meta;assert.equal(t.gear('hat','ga'),false);assert.equal(save().bank,1);assert.deepEqual(save().run,s.run)});
+test('malformed and unavailable stores degrade without erasing legacy storage',()=>{db.set('mch-overdrive-v3','{bad json');assert.equal(save().bank,0);assert.equal(db.get('mch-overdrive-v3'),'{bad json');const old=globalThis.localStorage;globalThis.localStorage={getItem(){throw Error('unavailable')},setItem(){throw Error('denied')}};const f=save();f.bank=9;put(f);assert.equal(f.bank,9);globalThis.localStorage=old});
+console.log(n+' test groups passed (including 500 seeded route graphs)');

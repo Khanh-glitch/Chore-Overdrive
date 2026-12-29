@@ -15,8 +15,13 @@ export class Music {
   private melody: (number | null)[] = [];
   private seed = 7;
 
-  constructor(private foley: Foley) {}
+  constructor(private foley: Pick<Foley,'ctx'>) {}
 
+  /** Phase from the existing sequencer, not a second clock. */
+  beat() { const c=this.foley.ctx;if(!c||c.state!=='running'||!this.gain||this.mood==='off')return null;
+    const q=60/({off:100,title:88,map:100,play:116,hot:144,boss:134}[this.mood]);
+    const step=this.step+(c.currentTime-this.next)/(q/4);const beat=step/4, phase=beat-Math.floor(beat);
+    return {phase,index:Math.round(beat),off:Math.min(phase,1-phase)*q}; }
   private ensure() {
     const c = this.foley.ctx;
     if (!c) return null;
@@ -33,6 +38,7 @@ export class Music {
 
   setVolume(v: number) { this.volume = v; if (this.gain && this.foley.ctx) this.gain.gain.setTargetAtTime(v * 0.32, this.foley.ctx.currentTime, 0.05); }
 
+  duck(d:number){const c=this.foley.ctx,a=this.gain?.gain;if(!c||!a)return;const t=c.currentTime;a.cancelScheduledValues(t);a.setTargetAtTime(0,t,.015);a.setTargetAtTime(this.volume*.32,t+d,.05);}
   setMood(m: Mood) {
     this.ensure();
     if (m === this.mood) return;

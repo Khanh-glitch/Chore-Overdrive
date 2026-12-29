@@ -29,6 +29,7 @@ const STATS: Record<Kind, { r: number; base: number; outline: number }> = {
 
 export class EnemyPort {
   group = new THREE.Group(); list: Enemy[] = [];
+  lens:Enemy|null=null;
   private geo: Partial<Record<Kind | 'wing', THREE.BufferGeometry>> = {};
   private pool: Partial<Record<Kind, { g: THREE.Group; m: THREE.Object3D; wings: THREE.Object3D[] }[]>> = {};
   private ev: EnemyEvents;
@@ -50,7 +51,7 @@ export class EnemyPort {
 
   get boss() { return this.list.find((b) => b.king && b.st !== 'dead'); }
   dispose(){this.clear();this.group.removeFromParent();for(const g of Object.values(this.geo))g?.dispose();for(const pool of Object.values(this.pool))for(const e of pool??[])e.g.traverse(o=>{const m=(o as THREE.Mesh).material;if(m&&!Array.isArray(m))m.dispose();});this.pool={};this.geo={};}
-  clear() { this.list.forEach((b) => this.release(b)); this.list = []; }
+  clear() { this.lens=null;this.list.forEach((b) => this.release(b)); this.list = []; }
 
   private geometry(k: Kind | 'wing') {
     return (this.geo[k] ??= k === 'bunny' ? dustBunny(false) : k === 'king' ? dustBunny(true) : k === 'roach' || k === 'queen' ? roachGeo() : k === 'mosquito' ? mosquitoGeo() : k === 'sock' ? sockGeo() : k === 'golem' ? golemGeo() : k === 'washer' ? washerGeo() : k === 'rat' ? ratGeo() : k === 'cooker' ? cookerGeo() : wingGeo());
@@ -86,7 +87,7 @@ export class EnemyPort {
 
   hit(b: Enemy, dmg: number, dir = new THREE.Vector3()): boolean {
     const ev=this.ev;
-    if (b.st === 'dead') return false;
+    if (b.st === 'dead'||b===this.lens) return false;
     b.hp -= dmg; b.flash = 1;
     if (b.hp <= 0) { b.st = 'dead'; b.t = 0; b.v.set(dir.x * 9, 6, dir.z * 9); ev.die(b); if(b.king) ev.bossDefeated?.(b); return true; }
     if (!b.king) { b.st = 'hit'; b.t = 0; b.v.set(dir.x * 6.5, 3.4, dir.z * 6.5); }
@@ -101,6 +102,7 @@ export class EnemyPort {
   update(dt: number, hero: THREE.Vector3, ev: EnemyEvents, speed = 1) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
+      if(b===this.lens)continue;
       b.flash = Math.max(0, b.flash - dt * 7);
       this.flashMat(b.m, b.flash > 0.35 ? 0.9 : b.st === 'tell' && Math.floor(b.t * 12) % 2 ? 0.45 : 0);
       const dx = hero.x - b.p.x, dz = hero.z - b.p.z, d = Math.hypot(dx, dz) || 1, base = b.base;

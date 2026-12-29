@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Pin compatible lottery-ticket utilities so a source-only rebuild reproduces the reviewed release. */
+@source inline("max-w-[1100px] gap-[clamp(10px,1.8vw,24px)] bg-[#1c1424] bg-[#d9c2ff] bg-[#f9df99] text-[56px] max-md:pt-2 md:hidden md:max-w-[260px]");
 
 @custom-variant short (@media (max-height: 520px));
 
@@ -119,3 +121,5 @@
 @keyframes rise { from { transform: translateY(26px); opacity: 0; } }
 @keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.18); } 60% { transform: scale(1); } }
 @keyframes ring-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 212 38 / .9); } 100% { box-shadow: 0 0 0 14px rgb(255 212 38 / 0); } }
+
+.fusion-tower{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:#203b4a;color:#fff0cf;border:2px solid #0d0a14;box-shadow:3px 3px 0 #0d0a14;padding:6px 12px}.fusion-tower b,.fusion-door{font-family:var(--font-display)}.fusion-tower span{font-size:11px}.fusion-exit{position:absolute;z-index:35;right:16px;bottom:16px;color:#fff6e6;background:#182937;border:2px solid #fff6e6;padding:5px 12px;font-size:13px;font-weight:800}.fusion-door{display:inline-block;background:white;border-left:6px solid;padding:3px 8px;font-size:12px}

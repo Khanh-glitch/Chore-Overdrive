@@ -1,0 +1,85 @@
+@scope (.tower-mode) {
+
+  /* lettering that survives on top of any frame */
+  .inked { -webkit-text-stroke: var(--sw, 6px) var(--color-ink); paint-order: stroke fill; }
+  .slant { transform: skewX(-9deg); }
+  .font-display, .btn { word-spacing: 0.16em; }
+
+  .key { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 0.45em; background: var(--color-paper); color: var(--color-ink); font-weight: 800; font-size: 0.8em; line-height: 1; border-radius: 3px; box-shadow: 0 0 0 2px var(--color-ink), 0 3px 0 2px var(--color-ink); }
+
+  .btn { position: relative; background: var(--color-glove); color: var(--color-ink); font-family: var(--font-display); line-height: 1; padding: 0.82em 1.15em 0.86em; border: 3px solid var(--color-ink); box-shadow: 5px 5px 0 var(--color-ink); transform: skewX(-9deg); transition: transform 0.12s, box-shadow 0.12s, background-color 0.12s; }
+  .btn > * { display: inline-block; transform: skewX(9deg); }
+  .btn:hover { background: #ffe162; transform: skewX(-9deg) translate(-2px, -2px); box-shadow: 7px 7px 0 var(--color-ink); }
+  .btn:active { transform: skewX(-9deg) translate(4px, 4px); box-shadow: 1px 1px 0 var(--color-ink); }
+  .btn-alt { background: var(--color-paper); }
+  .btn-alt:hover { background: #fff; }
+
+  .switch { display: inline-flex; align-items: center; gap: 0.7em; background: none; border: 0; padding: 0.4em 0; text-align: left; }
+  .switch i { position: relative; width: 38px; height: 20px; background: var(--color-ink); box-shadow: 0 0 0 2px var(--color-paper); flex: none; }
+  .switch i::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 14px; background: var(--color-paper); transition: transform 0.14s; }
+  .switch[aria-checked="true"] i::after { transform: translateX(18px); background: var(--color-glove); }
+
+  input[type="range"].vol { appearance: none; width: 120px; height: 20px; background: transparent; cursor: pointer; }
+  .vol::-webkit-slider-runnable-track { height: 6px; background: var(--color-paper); box-shadow: 0 0 0 2px var(--color-ink); }
+  .vol::-moz-range-track { height: 6px; background: var(--color-paper); box-shadow: 0 0 0 2px var(--color-ink); }
+  .vol::-webkit-slider-thumb { appearance: none; width: 14px; height: 22px; margin-top: -8px; background: var(--color-glove); border: 2px solid var(--color-ink); }
+  .vol::-moz-range-thumb { width: 12px; height: 20px; background: var(--color-glove); border: 2px solid var(--color-ink); border-radius: 0; }
+
+  .gauge { clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+
+  /* exercise-book paper: the squares every Vietnamese pupil knows */
+  .oly { background-color: #fffdf6; background-image: linear-gradient(var(--color-rule) 1px, transparent 1px), linear-gradient(90deg, var(--color-rule) 1px, transparent 1px), linear-gradient(rgb(185 203 230 / 0.38) 1px, transparent 1px), linear-gradient(90deg, rgb(185 203 230 / 0.38) 1px, transparent 1px); background-size: 32px 32px, 32px 32px, 8px 8px, 8px 8px; }
+
+  .tone { background-image: radial-gradient(currentColor 1.5px, transparent 1.7px); background-size: 7px 7px; }
+
+  /* emoji promoted to die-cut stickers */
+  .sticker { display: inline-block; filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 3px 0 rgb(13 10 20 / 0.5)); }
+  .hazard { background: repeating-linear-gradient(-45deg, var(--color-ink) 0 15px, var(--color-glove) 15px 30px); }
+
+  /* lamp-post advertising, tear-off phone numbers included */
+  .flyer { box-shadow: 0 0 0 4px var(--color-ink), 9px 11px 0 4px rgb(13 10 20 / 0.55); transition: translate 0.14s, box-shadow 0.14s; }
+  .flyer:hover, .flyer:focus-visible { translate: 0 -10px; box-shadow: 0 0 0 4px var(--color-ink), 12px 20px 0 4px rgb(13 10 20 / 0.45); }
+  .flyer-tabs { display: flex; border-top: 2px dashed var(--color-ink); }
+  .flyer-tabs > span { flex: 1; height: 72px; display: grid; place-items: center; writing-mode: vertical-rl; font-size: 10px; font-weight: 800; line-height: 1; border-left: 2px dashed rgb(13 10 20 / 0.55); transform-origin: 50% 0; }
+  .flyer-tabs > span:first-child { border-left: 0; }
+  .flyer:hover .flyer-tabs > span, .flyer:focus-visible .flyer-tabs > span { animation: flap 0.22s infinite alternate; }
+
+  /* menus are pointed at with authority */
+  .dep-cursor, .dep-cursor button, .dep-cursor label { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cg transform='rotate(-38 17 17)' stroke='%230d0a14' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M17 2c5 0 7 4 7 9 0 4-2 6-2 10s1 5 0 8c-1 3-3 4-5 4s-5-1-5-4c0-4 1-5 1-9s-3-5-3-9c0-5 2-9 7-9z' fill='%23f6e7ba'/%3E%3Cpath d='M10 13c3-4 11-4 14 0l-1 5c-3-3-9-3-12 0z' fill='%23c39a70'/%3E%3C/g%3E%3C/svg%3E") 5 4, pointer; }
+  @media (max-height: 700px) { .flyer-tabs > span { height: 50px; font-size: 8px; } }
+}
+
+
+@keyframes band { 0% { clip-path: inset(0 100% 0 0); } 13% { clip-path: inset(0 0 0 0); } 84% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
+@keyframes band-text { 0%, 7% { transform: translateX(-60px); opacity: 0; } 17% { transform: translateX(6px); opacity: 1; } 84% { transform: translateX(20px); opacity: 1; } 96%, 100% { transform: translateX(90px); opacity: 0; } }
+@keyframes pop { 0% { transform: scale(1.5); opacity: 0; } 60% { transform: scale(0.96); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes toast { 0% { transform: translateX(-24px); opacity: 0; } 9% { transform: none; opacity: 1; } 86% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes deal { from { transform: translateY(70px) rotate(var(--r0, 5deg)); opacity: 0; } }
+@keyframes stamp { 0% { transform: scale(2.6) rotate(-26deg); opacity: 0; } 55% { transform: scale(0.92) rotate(-12deg); opacity: 1; } 100% { transform: scale(1) rotate(-12deg); } }
+@keyframes sheet { from { transform: translateY(40px) rotate(-3deg); opacity: 0; } }
+@keyframes throb { 50% { transform: scale(1.07); } }
+@keyframes blink { 50% { opacity: 0.25; } }
+@keyframes sweepline { from { top: 8%; } to { top: 90%; } }
+@keyframes buzz { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px) rotate(-0.6deg); } 75% { transform: translateX(3px) rotate(0.6deg); } }
+
+@keyframes slam { 0% { transform: scale(2) rotate(9deg); opacity: 0; } 55% { transform: scale(0.92) rotate(-2deg); opacity: 1; } 100% { transform: none; } }
+@keyframes floatup { 0% { transform: translateY(16px) scale(0.6); opacity: 0; } 14% { transform: translateY(0) scale(1.16); opacity: 1; } 24% { transform: none; } 72% { opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
+@keyframes jitter { 0%, 100% { transform: translate(0, 0) rotate(0); } 20% { transform: translate(-2px, -3px) rotate(-2.4deg); } 45% { transform: translate(3px, 1px) rotate(1.8deg); } 70% { transform: translate(-2px, 2px) rotate(-1.2deg); } }
+@keyframes lid { 0%, 100% { transform: none; } 30% { transform: translateY(-9px) rotate(-5deg); } 65% { transform: translateY(-4px) rotate(4deg); } }
+@keyframes slosh { from { transform: translateX(-12px); } to { transform: translateX(8px); } }
+@keyframes steam { 0% { transform: translateY(8px) scale(0.4); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-46px) scale(1.7); opacity: 0; } }
+@keyframes chat { from { transform: translateY(16px) scale(0.86); opacity: 0; } }
+@keyframes tape { 0% { transform: translateX(-104%); } 10% { transform: translateX(1%); } 14%, 84% { transform: none; } 100% { transform: translateX(104%); } }
+@keyframes beat { 0% { transform: scale(1.34) rotate(-6deg); } 45%, 100% { transform: scale(1); } }
+@keyframes peek { 50% { transform: translateX(-10px) rotate(-1.2deg); } }
+@keyframes flap { from { transform: rotateX(0) rotate(-3deg); } to { transform: rotateX(38deg) rotate(5deg); } }
+@keyframes swing { 0%, 100% { transform: rotate(-1.8deg); } 50% { transform: rotate(1.8deg); } }
+@keyframes blip { 0% { transform: translate(-50%, 12px); opacity: 0; } 10%, 82% { transform: translate(-50%, 0); opacity: 1; } 100% { transform: translate(-50%, 0); opacity: 0; } }
+@keyframes rainbow { 0% { color: #fff07a; } 50% { color: #ffd426; } 100% { color: #ff9d1e; } }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes drain { from { width: 100%; } to { width: 0; } }
+@keyframes lookout { 0%, 100% { transform: scale(1.02) translateX(0); } 25% { transform: scale(1.1) translateX(-4%); } 75% { transform: scale(1.1) translateX(4%); } }
+@keyframes nudge { from { transform: translateX(0); } to { transform: translateX(14px); } }
+@keyframes panel { from { transform: translateX(60px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+

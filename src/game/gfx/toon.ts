@@ -310,6 +310,18 @@ export function flatMat(o: { map?: THREE.Texture | null; col?: THREE.ColorRepres
   });
 }
 
+export function glowMat(k = 1) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uK: { value: k }, uInk, uMono },
+    vertexShader: `attribute vec3 aCol; varying vec3 vC; void main(){ vC=aCol; vec4 p=vec4(position,1.);
+      #ifdef USE_INSTANCING
+      p=instanceMatrix*p;
+      #endif
+      gl_Position=projectionMatrix*modelViewMatrix*p; }`,
+    fragmentShader: `uniform float uK,uInk,uMono; varying vec3 vC; void main(){ vec3 c=vC*uK; if(uInk>.5) c=vec3(1.); else if(uMono>.5) c=vec3(dot(c,vec3(.3,.59,.11))); gl_FragColor=vec4(c,1.); }`,
+  });
+}
+
 export const LAYER_STATIC = 1;
 export const LAYER_DYN = 2;
 export const caster = (o: THREE.Object3D, layer: number) => {
