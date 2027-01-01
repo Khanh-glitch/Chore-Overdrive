@@ -1,0 +1,107 @@
+[
+  [
+    "this.main=new Lt(16,16,{...i,samples:4})",
+    "this.main=new Lt(16,16,{...i,samples:4,resolveDepthBuffer:!1,storeMultisampledDepthBuffer:!1})",
+    2
+  ],
+  [
+    "this.refl=new Lt(16,16,{...i,samples:2})",
+    "this.refl=new Lt(16,16,{...i,samples:2,resolveDepthBuffer:!1,storeMultisampledDepthBuffer:!1})",
+    2
+  ],
+  [
+    "this.pan.push(new Lt(n,h,{type:Ue,samples:4}))",
+    "this.pan.push(new Lt(n,h,{type:Ue,samples:4,resolveDepthBuffer:!1,storeMultisampledDepthBuffer:!1}))",
+    2
+  ],
+  [
+    "render(A,V,q=0,i=[]){const{r:e,u:s}=this;if(A.updateMatrixWorld(),",
+    "render(A,V,q=0,i=[]){const{r:e,u:s}=this,GPUWorldAuto=A.matrixWorldAutoUpdate;A.updateMatrixWorld();A.matrixWorldAutoUpdate=!1;try{if(",
+    2
+  ],
+  [
+    "e.render(this.overlay,this.ocam),e.autoClear=!0)}}",
+    "e.render(this.overlay,this.ocam),e.autoClear=!0)}finally{A.matrixWorldAutoUpdate=GPUWorldAuto}}}",
+    2
+  ],
+  [
+    "this.fq.frustumCulled=!1,this.fs.add(this.fq)}resize",
+    "this.fq.frustumCulled=!1,this.fs.add(this.fq),this.fs.updateMatrixWorld(),this.fs.matrixWorldAutoUpdate=!1}resize",
+    2
+  ],
+  [
+    "this.r.setRenderTarget(q),this.r.clear(),this.r.render(A,this.sun)",
+    "this.r.setRenderTarget(q),(!this.r.autoClear||!this.r.autoClearColor||!this.r.autoClearDepth||!this.r.autoClearStencil)&&this.r.clear(),this.r.render(A,this.sun)",
+    2
+  ],
+  [
+    "this.r.setRenderTarget(this.refl),this.r.clear(),this.r.render(A,e)",
+    "this.r.setRenderTarget(this.refl),(!this.r.autoClear||!this.r.autoClearColor||!this.r.autoClearDepth||!this.r.autoClearStencil)&&this.r.clear(),this.r.render(A,e)",
+    2
+  ],
+  [
+    "e.setRenderTarget(h),e.clear(),e.render(A,a)",
+    "e.setRenderTarget(h),(!e.autoClear||!e.autoClearColor||!e.autoClearDepth||!e.autoClearStencil)&&e.clear(),e.render(A,a)",
+    2
+  ],
+  [
+    "e.setRenderTarget(this.main),e.clear(),e.render(A,V)",
+    "e.setRenderTarget(this.main),(!e.autoClear||!e.autoClearColor||!e.autoClearDepth||!e.autoClearStencil)&&e.clear(),e.render(A,V)",
+    2
+  ],
+  [
+    "radar(){return{hero:[this.hero.pos.x,this.hero.pos.z,this.hero.yaw],items:this.mess.items.filter(A=>A.st!==\"fly\").map(A=>[A.p.x,A.p.z]),bunnies:this.mess.bunnies.map(A=>[A.p.x,A.p.z,A.big]),stains:this.mess.stains.filter(A=>!A.done).map(A=>[A.x,A.z,A.r]),dishes:this.mess.tally().nD,enemies:this.enemyPort.active.map(A=>[A.p.x,A.p.z,A.king,A.hp/A.max,A.p.y+(A.king?1.6:.75)]),mom:this.boss.active?[this.mom.pos.x,this.mom.pos.z]:null,pickups:this.pickups.positions().map(A=>[A.x,A.z])}}",
+    "radar(A=!1){const V=[],q=[],i=[],e=[];let s=0;for(const a of this.mess.items)a.st!==\"fly\"&&V.push([a.p.x,a.p.z]);for(const a of this.mess.bunnies)q.push([a.p.x,a.p.z,a.big]);for(const a of this.mess.stains)a.done||i.push([a.x,a.z,a.r]);for(const a of this.mess.dishes)a.st===0&&s++;for(const a of this.enemyPort.list)a.st!==\"dead\"&&e.push([a.p.x,a.p.z,a.king,a.hp/a.max,a.p.y+(a.king?1.6:.75)]);return{hero:A?null:[this.hero.pos.x,this.hero.pos.z,this.hero.yaw],items:V,bunnies:q,stains:i,dishes:s,enemies:e,mom:!A&&this.boss.active?[this.mom.pos.x,this.mom.pos.z]:null,pickups:A?[]:this.pickups.positions().map(a=>[a.x,a.z])}}",
+    1
+  ],
+  [
+    "positions(){return this.list.filter(A=>A.on).map(A=>A.mesh.position)}",
+    "positions(){const A=[];for(const V of this.list)V.on&&A.push(V.mesh.position);return A}",
+    1
+  ],
+  [
+    "let e=0,s=0;const a=()=>{if(e=requestAnimationFrame(a),s++%3||!t.mess)return;const n=t.radar(),h=t.hud.s,E=[],r=n.items.length+n.stains.length+n.bunnies.length+n.enemies.length;",
+    "const mchMarkHtml=new WeakMap,mchWrite=(c,q)=>{if(mchMarkHtml.get(c)!==q){c.innerHTML=q,mchMarkHtml.set(c,q)}};let e=0,s=0;const a=()=>{if(e=requestAnimationFrame(a),s++%3||!t.mess)return;const h=t.hud.s,n=h.phase===\"play\"?t.radar(!0):{items:[],stains:[],bunnies:[],enemies:[]},E=[],r=n.items.length+n.stains.length+n.bunnies.length+n.enemies.length;",
+    1
+  ],
+  [
+    "const J=Math.atan2(Y,R);c.innerHTML=`<i style=",
+    "const J=Math.atan2(Y,R);mchWrite(c,`<i style=",
+    1
+  ],
+  [
+    ";transform:rotate(${J}rad)\"></i>`}else{",
+    "\"></i>`),c.firstChild.style.transform=`rotate(${J}rad)`}else{",
+    1
+  ],
+  [
+    "F+=R-16,c.innerHTML=m.quest?",
+    "F+=R-16,mchWrite(c,m.quest?",
+    1
+  ],
+  [
+    "drop-shadow(1px 1px 0 #0d0a14)\"></i>'}c.style.transform=`translate(${k}px, ${F}px)",
+    "drop-shadow(1px 1px 0 #0d0a14)\"></i>')}c.style.transform=`translate(${k}px, ${F}px)",
+    1
+  ],
+  [
+    "let c4=class{",
+    "let GPUSkinFrame=null;const GPUSkinSeen=new WeakMap;let c4=class{",
+    1
+  ],
+  [
+    "h.isSkinnedMesh){const C=h.skeleton;e.get(C)!==E&&(C.update(),e.set(C,E))}",
+    "h.isSkinnedMesh){const C=h.skeleton;e.get(C)!==E&&((GPUSkinFrame===null||GPUSkinSeen.get(C)!==GPUSkinFrame)&&(C.update(),GPUSkinFrame!==null&&GPUSkinSeen.set(C,GPUSkinFrame)),e.set(C,E))}",
+    1
+  ],
+  [
+    "A.updateMatrixWorld();A.matrixWorldAutoUpdate=!1;try{if(",
+    "A.updateMatrixWorld();A.matrixWorldAutoUpdate=!1;const GPUSkinPrev=GPUSkinFrame;GPUSkinFrame={};try{if(",
+    2
+  ],
+  [
+    "finally{A.matrixWorldAutoUpdate=GPUWorldAuto}}}",
+    "finally{A.matrixWorldAutoUpdate=GPUWorldAuto;GPUSkinFrame=GPUSkinPrev}}}",
+    2
+  ]
+]

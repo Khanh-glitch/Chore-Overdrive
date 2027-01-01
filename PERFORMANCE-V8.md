@@ -1,0 +1,3 @@
+# V8 performance preview
+
+This preview reproduces the exact tested candidate from the unchanged Full V8 artifact. It does not modify the older editable RC13 source. It removes redundant world-matrix traversals, color-only depth resolve and repeated skin updates, and avoids marker/HUD allocations. Assets, shaders, shadow resolution, MSAA and adaptive resolution settings are unchanged. Timing experiment is not enabled. The build verifies baseline SHA-256 9c107b46d77ffe05d90d6916187f53d916c11798b2e6ab709bce737a0c80c7fd and output SHA-256 43164d0ca65a4d31f62f6961d0dfb6556ab6bca3868a395b6f5a90ca266bf925. Structural validation passed; real GPU FPS and visual comparisons remain pending.
