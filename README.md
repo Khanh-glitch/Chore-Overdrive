@@ -1,3 +1,9 @@
+# MOM’S COMING HOME — Full V8 test release
+
+`play/index.html` is the verified Full V8 release payload extracted byte-for-byte from the signed Android release APK. SHA-256: `9c107b46d77ffe05d90d6916187f53d916c11798b2e6ab709bce737a0c80c7fd`. The Vercel build checks this hash and serves it at `/`. This preserves the full gameplay, English/Vietnamese voices, music/SFX, and release UI without rebuilding from the older RC13 source. The existing editable RC13 source and its test/build commands are retained below; they are not the source of the V8 deployment.
+
+**Access note:** Full V8 is a paid game release. The Vercel project must use deployment protection for private testing; the `noindex` header is not access control. Protect the repository before sharing the Full test link.
+
 # Mẹ Sắp Về • Chore Overdrive Fusion
 
 Chơi ngay: mở **play/index.html** trong Chrome hoặc Edge có WebGL 2. File tự chứa toàn bộ game, không cần tải asset từ mạng và không cần mở terminal. Có thể mở file HTML lẻ đi cùng gói nếu không muốn giải nén source.
