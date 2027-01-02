@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "base_sha256": "9c107b46d77ffe05d90d6916187f53d916c11798b2e6ab709bce737a0c80c7fd",
+  "final_sha256": "6ebe22175abbb5b75f7cb3ccc88a8139ecea05ae202fc85cd5e1ce955b1006ee",
+  "base_size": 13483042,
+  "final_size": 14195054,
+  "ops": 51,
+  "payload_sha256": "65fa0f17430420d347bd83f5f61bf7cf83af7fe2d0017b03a64091ef927c69a4",
+  "shards": [
+    {
+      "name": "uiux-v8-delta-00.b64",
+      "sha256": "a7c780189f46f4fdfbef95c0143aad8dfa016d5df1f1cbb70fd04a0003beb7fc"
+    },
+    {
+      "name": "uiux-v8-delta-01.b64",
+      "sha256": "86c937a2eb2a7fafbfc7737bbe6303335d2ef85a629d7ab345631644e17838f5"
+    },
+    {
+      "name": "uiux-v8-delta-02.b64",
+      "sha256": "e120a81bc48a4a60d30e6401bf1bdd7302e546f8134240000a471f0657bc730a"
+    },
+    {
+      "name": "uiux-v8-delta-03.b64",
+      "sha256": "7a60b11033f6f1e06062c116b6ac01d33532c4978d04d8ddb7fb790672c4df1c"
+    },
+    {
+      "name": "uiux-v8-delta-04.b64",
+      "sha256": "ab656f55bab398b264c29d5eede23e6de71e258f290d514bbeac63c579a706db"
+    },
+    {
+      "name": "uiux-v8-delta-05.b64",
+      "sha256": "aca4ba90bf3ccc65e5cb29f83f13f05bac61ec12521d2689cf5eceeb8a2fbc43"
+    },
+    {
+      "name": "uiux-v8-delta-06.b64",
+      "sha256": "2ea48f2dface4fc68a917086c306beabb5ce1d2d2ecc738ddf6f79fc24fc5483"
+    },
+    {
+      "name": "uiux-v8-delta-07.b64",
+      "sha256": "f829b1fcf443d5db8ad415f2c270d91ab9f62615ab7d16090c78c31f2ad06387"
+    },
+    {
+      "name": "uiux-v8-delta-08.b64",
+      "sha256": "a8bd82b807641133f109baa6177fbba308790ab62e7a3877eb7aaa99e52e774b"
+    },
+    {
+      "name": "uiux-v8-delta-09.b64",
+      "sha256": "606c3db26a5e7e21b7dc1dd09fc0c74ff4073d2be09ac94f7fc2ef9237d1398e"
+    },
+    {
+      "name": "uiux-v8-delta-10.b64",
+      "sha256": "79539192f39b1abbd5071b5d388acc6a1461d93303e30160dce454ddbf0d1765"
+    },
+    {
+      "name": "uiux-v8-delta-11.b64",
+      "sha256": "431fe22431cd63c81fd8319c5134240dc879d311897dfc0d8286eca395bb0f82"
+    }
+  ]
+}
